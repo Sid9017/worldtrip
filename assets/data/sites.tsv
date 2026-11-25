@@ -1,0 +1,6 @@
+# Sites placed around a new journey's spawn, min..max cells away by land.
+# kind: puzzle (rewards on solving) or teleport (a waystone to light).
+# rewards: material:count pairs, comma separated, or -.
+key	kind	zh	en	min	max	rewards
+sunstone	puzzle	太阳石	Sun Stone	5	9	jade:3,gold:2,obsidian:1
+waystone	teleport	驿站石	Waystone	14	22	-

@@ -1,0 +1,12 @@
+# Terrain written by tools/worldgen, one byte per cell in terrain.bin.
+# speed: a share of walking speed; 0 cannot be entered (coastline collision).
+# color: the placeholder parchment palette, RRGGBB.
+id	key	zh	en	speed	color
+0	ocean	海洋	Ocean	0	a9bdb2
+1	lake	湖泊	Lake	0	9db7b3
+2	river	河流	River	0.45	8eadab
+3	coast	海岸	Coast	0.9	e6d3a2
+4	grass	草原	Grassland	1	d2c48e
+5	forest	森林	Forest	0.7	a9a874
+6	desert	沙漠	Desert	0.75	e4c58b
+7	ice	冰原	Ice	0.6	f0ebdd

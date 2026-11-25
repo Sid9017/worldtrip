@@ -1,0 +1,38 @@
+[package]
+name = "worldtrip"
+description = "Worldtrip · 墨游天下: a world-travel puzzle exploration game for Gizlet OS."
+version = "0.1.0"
+edition = "2021"
+license = "MIT"
+rust-version = "1.88"
+publish = false
+
+[[bin]]
+name = "worldtrip"
+path = "src/main.rs"
+
+[workspace]
+members = [".", "tools/worldgen"]
+default-members = ["."]
+
+[features]
+# Gizlet OS: link Gizlet runtime 1's libraylib.so.600 (DRM, OpenGL ES 2)
+# instead of letting raylib-sys build a desktop raylib. See build.rs.
+gizlet-os = ["raylib-sys/nobuild"]
+
+[dependencies]
+raylib-sys = "6.0"
+lz4_flex = { version = "0.11", default-features = false, features = ["std", "safe-decode"] }
+
+[target.'cfg(unix)'.dependencies]
+libc = "0.2"
+
+[profile.release]
+lto = "thin"
+strip = true
+
+# Tests walk whole puzzles and fog bitmaps: keep them quick in debug builds.
+[profile.dev.package."*"]
+opt-level = 2
+[profile.test]
+opt-level = 1

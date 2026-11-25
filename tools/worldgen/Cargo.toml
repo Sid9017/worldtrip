@@ -1,0 +1,11 @@
+[package]
+name = "worldgen"
+description = "Turns Natural Earth land, lakes and rivers into Worldtrip's assets/world/terrain.bin."
+version = "0.1.0"
+edition = "2021"
+license = "MIT"
+publish = false
+
+[dependencies]
+lz4_flex = { version = "0.11", default-features = false, features = ["std", "safe-encode"] }
+serde_json = "1"
