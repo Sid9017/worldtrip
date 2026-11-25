@@ -1,0 +1,349 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width">
+<link rel="stylesheet" href="common.css">
+<style>
+  @font-face { font-family: Cinzel; src: url('../../assets/fonts/Cinzel-SemiBold.ttf'); font-weight: 600; }
+  @font-face { font-family: 'Noto Serif SC'; src: url('../../assets/fonts/NotoSerifSC-SemiBold-subset.otf'); font-weight: 600; }
+  :root { --ink: #3a2716; --sepia: #6b4a2b; --red: #9b2d1f; --paper: #e8d6ac; --paper2: #dcc392; }
+  .screen { font-family: "Noto Serif SC", serif; color: var(--ink); background: var(--paper); }
+  .latin { font-family: Cinzel, serif; }
+  .btn { background: var(--ink); color: var(--paper); font-family: Cinzel, serif; }
+
+  /* World HUD */
+  .plaque { left: 14px; top: 12px; padding: 6px 14px 6px; background: #ead9b1; border: 1.5px solid var(--ink); outline: 1px solid var(--ink); outline-offset: 2px; transform: rotate(-1.2deg); box-shadow: 2px 3px 0 #0001; }
+  .plaque .zh { font-size: 19px; font-weight: 900; letter-spacing: .12em; line-height: 1.1; }
+  .plaque .en { font-family: Cinzel; font-size: 11px; letter-spacing: .28em; font-weight: 700; }
+  .plaque .ll { font-family: Cinzel; font-size: 9px; letter-spacing: .08em; color: var(--sepia); border-top: 1px solid var(--sepia); margin-top: 3px; padding-top: 2px; }
+  .compass { right: 12px; top: 8px; width: 74px; height: 74px; }
+  .bar { left: 50%; bottom: 10px; transform: translateX(-50%); display: flex; align-items: center; gap: 4px; padding: 4px 10px; background: #ead9b1e6; border-top: 1.5px solid var(--ink); border-bottom: 1.5px solid var(--ink); }
+  .slot { display: flex; align-items: center; gap: 3px; padding: 0 7px; font-family: Cinzel; font-weight: 700; font-size: 13px; }
+  .slot svg { position: static; }
+  .slot.veh { border-right: 1px solid var(--sepia); padding-right: 12px; margin-right: 4px; font-family: "Noto Serif SC"; font-size: 13px; }
+  .prompt { background: #ead9b1; border: 1.5px solid var(--ink); padding: 4px 10px 4px 6px; font-size: 14px; font-weight: 900; box-shadow: 2px 2px 0 #0002; }
+  .prompt small { display: block; font-family: Cinzel; font-size: 9px; letter-spacing: .2em; color: var(--red); font-weight: 700; margin-left: 1.9em; }
+  .prompt::after { content: ""; position: absolute; left: 50%; bottom: -7px; width: 10px; height: 10px; background: inherit; border-right: 1.5px solid var(--ink); border-bottom: 1.5px solid var(--ink); transform: translateX(-50%) rotate(45deg); }
+
+  /* Title */
+  .t-head { position: absolute; left: 0; right: 0; top: 46px; text-align: center; z-index: 3; }
+  .t-head .zh { font-size: 64px; font-weight: 900; letter-spacing: .18em; margin-right: -.18em; line-height: 1; }
+  .t-head .rule { width: 300px; height: 9px; margin: 12px auto 8px; border-top: 1.5px solid var(--ink); border-bottom: .8px solid var(--ink); }
+  .t-head .en { font-family: Cinzel; font-size: 17px; font-weight: 700; letter-spacing: .62em; margin-right: -.62em; }
+  .t-head .sub { font-family: Cinzel; font-size: 10px; letter-spacing: .32em; color: var(--sepia); margin-top: 6px; }
+  .t-foot, .t-save { color: var(--ink) !important; }
+  .t-menu { position: absolute; left: 0; right: 0; bottom: 22px; display: flex; justify-content: center; gap: 46px; z-index: 3; font-size: 16px; font-weight: 900; }
+  .t-menu span small { font-family: Cinzel; font-size: 10px; letter-spacing: .25em; color: var(--sepia); margin-left: 6px; }
+  .t-menu .on { color: var(--red); }
+  .t-menu .on .btn { background: var(--red); }
+  .t-foot { position: absolute; left: 16px; bottom: 10px; font-family: Cinzel; font-size: 9px; letter-spacing: .3em; color: var(--sepia); z-index: 3; }
+  .t-save { position: absolute; right: 16px; bottom: 10px; font-size: 10px; color: var(--sepia); z-index: 3; }
+
+  /* Puzzle */
+  .p-head { position: absolute; left: 0; right: 0; top: 20px; text-align: center; }
+  .p-head .en { font-family: Cinzel; font-size: 22px; font-weight: 700; letter-spacing: .3em; margin-right: -.3em; }
+  .p-head .zh { font-size: 13px; letter-spacing: .4em; color: var(--sepia); margin-top: 2px; }
+  .p-foot { position: absolute; left: 0; right: 0; bottom: 12px; text-align: center; font-size: 12px; color: var(--sepia); word-spacing: .6em; }
+  .tile { cursor: pointer; transition: transform .22s cubic-bezier(.3,1.5,.6,1); transform-box: view-box; }
+  .wet { transition: opacity .4s; }
+  .solved { position: absolute; left: 50%; top: 52%; transform: translate(-50%, -50%) scale(.8); opacity: 0; transition: .5s; background: #ead9b1; border: 2px solid var(--red); outline: 1px solid var(--red); outline-offset: 3px; padding: 10px 26px; text-align: center; color: var(--red); }
+  .solved.on { opacity: 1; transform: translate(-50%, -50%) scale(1); }
+  .solved b { display: block; font-family: Cinzel; letter-spacing: .3em; font-size: 15px; }
+  .solved span { font-size: 13px; color: var(--ink); }
+</style>
+</head>
+<body>
+<script src="geo.js"></script>
+<script src="common.js"></script>
+<script>
+const INK = '#3a2716', SEPIA = '#6b4a2b', RED = '#9b2d1f', WATER = '#3d6e8f';
+const PAPER = { base: '#ead8ae', tint: '#d8bd88', blot: 0.13, fibre: 0.05, vignette: 0.22, seed: 4 };
+
+// Little drawings in ink -----------------------------------------------------
+function hill(c, x, y, s, seed) {
+  const r = rng(seed);
+  c.strokeStyle = SEPIA; c.lineWidth = 0.8; c.lineCap = 'round';
+  c.beginPath(); c.moveTo(x - s, y); c.quadraticCurveTo(x - s * 0.3, y - s * 1.05, x, y - s * 0.95); c.quadraticCurveTo(x + s * 0.4, y - s * 0.9, x + s, y); c.stroke();
+  for (let i = 0; i < 5; i++) { const k = 0.25 + i * 0.13 + r() * 0.04; c.beginPath(); c.moveTo(x + s * (k - 0.1), y - s * 0.85 * (1 - (k - 0.25) * 0.9)); c.lineTo(x + s * (k + 0.05), y - s * 0.1); c.stroke(); }
+}
+function volcano(c, x, y, s) {
+  c.strokeStyle = INK; c.lineWidth = 1.2;
+  c.beginPath(); c.moveTo(x - s * 1.5, y); c.lineTo(x - s * 0.35, y - s * 1.1); c.lineTo(x + s * 0.35, y - s * 1.1); c.lineTo(x + s * 1.5, y); c.stroke();
+  c.lineWidth = 0.75; c.strokeStyle = SEPIA;
+  for (let i = -6; i <= 6; i++) { const t = i / 6; c.beginPath(); c.moveTo(x + t * s * 0.32, y - s * 1.05); c.lineTo(x + t * s * 1.35, y - s * 0.05); c.stroke(); }
+  c.fillStyle = INK; c.beginPath(); c.ellipse(x, y - s * 1.1, s * 0.35, s * 0.08, 0, 0, Math.PI * 2); c.fill();
+  c.strokeStyle = '#6b4a2b88'; c.lineWidth = 1;
+  for (let i = 0; i < 3; i++) { c.beginPath(); c.arc(x + 4 + i * 5, y - s * 1.35 - i * 5, 4 + i * 2, Math.PI * 0.9, Math.PI * 2.1); c.stroke(); }
+}
+function tree(c, x, y, s) {
+  c.fillStyle = '#6b4a2b55'; c.strokeStyle = SEPIA; c.lineWidth = 0.7;
+  c.beginPath(); c.arc(x, y - s, s, 0, Math.PI * 2); c.fill(); c.stroke();
+  c.beginPath(); c.moveTo(x, y); c.lineTo(x, y - s * 0.3); c.stroke();
+}
+function label(c, text, x, y, o = {}) {
+  c.save();
+  c.font = `${o.weight || 700} ${o.size || 10}px ${o.font || 'Cinzel'}`;
+  c.fillStyle = o.color || INK; c.textAlign = o.align || 'center'; c.textBaseline = 'middle';
+  if (o.spacing) c.letterSpacing = o.spacing + 'px';
+  if (o.italic) c.font = 'italic ' + c.font;
+  if (o.halo) { c.strokeStyle = '#ead8aecc'; c.lineWidth = 3; c.strokeText(text, x, y); }
+  c.fillText(text, x, y);
+  c.restore();
+}
+function siteMark(c, s) {
+  const [x, y] = s.p;
+  if (s.kind === 'puzzle') {
+    c.strokeStyle = RED; c.lineWidth = 1.6; c.beginPath(); c.arc(x, y, 9, 0, Math.PI * 2); c.stroke();
+    c.lineWidth = 0.8; c.beginPath(); c.arc(x, y, 12, 0, Math.PI * 2); c.stroke();
+    // An arch: the aqueduct.
+    c.fillStyle = RED; c.fillRect(x - 6, y - 4, 12, 2);
+    for (const dx of [-4, 0, 4]) { c.beginPath(); c.arc(x + dx, y + 3, 1.6, Math.PI, 0); c.lineTo(x + dx + 1.6, y + 5); c.lineTo(x + dx - 1.6, y + 5); c.fill(); }
+    c.fillRect(x - 6, y - 2, 12, 2.5);
+  } else if (s.kind === 'done') {
+    c.strokeStyle = SEPIA; c.lineWidth = 1.2; c.beginPath(); c.arc(x, y, 8, 0, Math.PI * 2); c.stroke();
+    c.strokeStyle = RED; c.lineWidth = 2; c.beginPath(); c.moveTo(x - 4, y); c.lineTo(x - 1, y + 3.5); c.lineTo(x + 5, y - 4); c.stroke();
+  } else if (s.kind === 'gate') {
+    c.fillStyle = INK; c.beginPath(); c.moveTo(x - 4, y + 6); c.lineTo(x - 2.5, y - 7); c.lineTo(x + 2.5, y - 7); c.lineTo(x + 4, y + 6); c.fill();
+    c.fillStyle = RED; c.fillRect(x - 3.5, y - 11, 7, 4);
+    c.strokeStyle = RED; c.lineWidth = 0.8; c.beginPath(); c.arc(x, y - 9, 9, -0.6, 0.6); c.stroke(); c.beginPath(); c.arc(x, y - 9, 9, Math.PI - 0.6, Math.PI + 0.6); c.stroke();
+  }
+  if (s.label) label(c, s.label, x, y + 20, { size: 9, spacing: 1.5, halo: true });
+}
+
+// Screens ----------------------------------------------------------------------
+const STYLE = {
+  no: '01', zh: '西部羊皮纸', en: 'Frontier Survey Parchment',
+  note: '开拓时代勘测图：旧羊皮纸、深褐墨线、晕线画山、朱红路线。迷雾是空白羊皮纸，褐墨从脚下向外渗开，前沿留下一圈墨渍。',
+  fonts: ['700 20px Cinzel', '900 20px "Noto Serif SC"', '600 20px "Noto Serif SC"'],
+
+  title(s) {
+    const pc = canvas(); paper(pc.ctx, PAPER);
+    const map = canvas(), c = map.ctx;
+    const mx = 44, my = 190, mw = 552, mh = 233;
+    const world = worldOutline(mx, my, mw, mh);
+    c.fillStyle = '#c9ad7a55'; c.fillRect(mx, my, mw, mh);
+    c.save(); c.clip(world); c.fillStyle = '#ead8ae'; c.fillRect(0, 0, MW, MH); c.restore();
+    c.strokeStyle = INK; c.lineWidth = 0.9; c.stroke(world);
+    c.strokeStyle = '#6b4a2b44'; c.lineWidth = 0.5;
+    for (let i = 1; i < 12; i++) { c.beginPath(); c.moveTo(mx + mw * i / 12, my); c.lineTo(mx + mw * i / 12, my + mh); c.stroke(); }
+    for (let i = 1; i < 6; i++) { c.beginPath(); c.moveTo(mx, my + mh * i / 6); c.lineTo(mx + mw, my + mh * i / 6); c.stroke(); }
+    const W = (lon, lat) => [mx + (lon + 180) / 360 * mw, my + (80 - lat) / 152 * mh];
+    const fog = new Fog({ paper: pc, layers: [{ cv: map.cv, th: 0, soft: 3 }], rim: { color: '#3a2412', w: 5, a: .5 }, halo: { color: '#a8854f', w: 9, a: .2 }, noise: { freq: .06, amp: 7, seed: 9 }, radius: 16 });
+    const trips = [[[14, 41], [12.5, 42], [9, 45], [2, 46.5], [-3, 40]], [[14, 41], [23, 38], [29, 41], [35, 32], [31, 25]], [[-9, 38.7], [-16, 28], [-23, 16]], [[103, 31], [112, 34], [120, 31]]];
+    for (const tr of trips) fog.history(tr.map(p => W(...p)), 4);
+    fog.blit(pc.ctx); pc.cv.className = 'map'; s.append(pc.cv);
+    const over = canvas(); s.append(over.cv); const o = over.ctx;
+    o.strokeStyle = RED; o.lineWidth = 1.2; o.setLineDash([3, 3]);
+    o.beginPath(); trips[0].concat(trips[1].slice(1)).forEach((p, i) => { const q = W(...p); i ? o.lineTo(...q) : o.moveTo(...q); }); o.stroke();
+    o.setLineDash([]); const q = W(14, 41);
+    o.fillStyle = RED; o.beginPath(); o.arc(q[0], q[1], 3, 0, 7); o.fill();
+    o.strokeStyle = INK; o.lineWidth = 1; o.strokeRect(mx - 4, my - 4, mw + 8, mh + 8); o.lineWidth = .5; o.strokeRect(mx - 1.5, my - 1.5, mw + 3, mh + 3);
+    el('div', 't-head', `<div class="zh">墨游天下</div><div class="rule"></div><div class="en">WORLDTRIP</div><div class="sub">A SURVEY OF THE KNOWN WORLD</div>`, s);
+    el('div', 't-menu', `<span class="on">${btn('A')}启程<small>BEGIN</small></span><span>${btn('X')}图鉴<small>CODEX</small></span>`, s);
+    el('div', 't-foot', 'ANNO MMXXVI', s);
+    el('div', 't-save', '已行 · 3 片大陆 · 41 处遗迹', s);
+  },
+
+  world(s) {
+    worldScreen(s, {
+      region: 'naples', amp: 3.5,
+      paper: c => paper(c, PAPER),
+      layers: [{ th: 0, soft: 3, draw(c, g, P, sites) {
+        c.save(); c.clip(g.sea, 'evenodd'); c.fillStyle = '#b89c6a40'; c.fillRect(0, 0, MW, MH); c.restore();
+        shoreLines(c, g, [3.5], '#3a271699', .9);
+        shoreLines(c, g, [7.5], '#3a271670', .7);
+        shoreLines(c, g, [12.5], '#3a271645', .6);
+        shoreLines(c, g, [19], '#3a271628', .6);
+        // Hills inland, a forest, the volcano.
+        const ok = (x, y) => g.isLand(x, y) && g.isLand(x + 12, y) && g.isLand(x - 12, y) && g.isLand(x, y + 12) && fbm(x * .012, y * .012, 3) > .5;
+        for (const [x, y, r] of scatter(46, 7, ok, 22)) hill(c, x, y, 7 + r * 5, x * 13 + y);
+        for (const [x, y, r] of scatter(40, 8, (x, y) => g.isLand(x, y) && fbm(x * .02, y * .02, 4) < .42, 9)) tree(c, x, y, 2.6 + r);
+        const v = P([14.426, 40.821]); volcano(c, v[0], v[1] + 10, 16);
+        // Via Appia: a cased road in ink (the red dotted line is the player's own route).
+        const road = [[14.6, 40.98], [14.53, 40.93], [14.42, 40.905], [14.31, 40.875], [14.25, 40.85], [14.17, 40.83], [14.08, 40.80]].map(P);
+        const rp = new Path2D(); road.forEach((p, i) => i ? rp.lineTo(...p) : rp.moveTo(...p));
+        c.lineJoin = 'round'; c.strokeStyle = SEPIA; c.lineWidth = 3.4; c.stroke(rp); c.strokeStyle = '#e4d0a4'; c.lineWidth = 1.8; c.stroke(rp);
+        c.save(); c.clip(g.sea, 'evenodd'); c.fillStyle = '#b89c6a30'; c.fillRect(0, 0, MW, MH);
+        // Little wave strokes out at sea.
+        c.strokeStyle = '#6b4a2b70'; c.lineWidth = .7;
+        for (const [x, y] of scatter(70, 21, (x, y) => !g.isLand(x, y) && !g.isLand(x, y - 22) && !g.isLand(x, y + 22) && !g.isLand(x - 22, y) && !g.isLand(x + 22, y), 26)) {
+          c.beginPath(); c.moveTo(x - 6, y); c.quadraticCurveTo(x - 3, y - 3, x, y); c.quadraticCurveTo(x + 3, y + 3, x + 6, y); c.stroke();
+        }
+        c.restore();
+        c.strokeStyle = INK; c.lineWidth = 1.7; c.lineJoin = 'round'; c.stroke(g.land); c.lineWidth = 1.2; c.stroke(g.lakes);
+        // Towns.
+        for (const [lon, lat, name, zh, big] of [[14.25, 40.845, 'NEAPOLIS', '那不勒斯', 1], [14.12, 40.825, 'PUTEOLI', '波佐利'], [14.53, 40.93, 'NOLA', '诺拉'], [14.37, 40.63, 'SURRENTUM', '索伦托'], [14.23, 40.55, 'CAPREAE', '卡普里']]) {
+          const [x, y] = P([lon, lat]);
+          c.fillStyle = INK; c.fillRect(x - (big ? 3 : 2), y - (big ? 3 : 2), big ? 6 : 4, big ? 6 : 4);
+          if (big) { c.strokeStyle = INK; c.lineWidth = .7; c.strokeRect(x - 5.5, y - 5.5, 11, 11); }
+          label(c, name, x, y - 12, { size: big ? 11 : 9, spacing: 2, halo: true });
+          label(c, zh, x, y + (big ? 14 : 12), { size: 9, font: '"Noto Serif SC"', weight: 600, halo: true, color: SEPIA });
+        }
+        label(c, 'VESUVIUS', v[0] + 2, v[1] + 24, { size: 9, spacing: 2.5, halo: true, color: SEPIA });
+        label(c, 'SINUS CUMANUS', ...P([14.16, 40.70]), { size: 12, spacing: 6, italic: true, color: '#3a2716aa', weight: 400 });
+        label(c, 'MARE TYRRHENUM', ...P([14.05, 40.47]), { size: 12, spacing: 7, italic: true, color: '#3a271690', weight: 400 });
+        for (const st of sites) siteMark(c, st);
+      } }],
+      fog: { rim: { color: '#3a2412', w: 8, a: .55 }, halo: { color: '#9e7b45', w: 16, a: .2 }, noise: { freq: .028, amp: 13, seed: 5 } },
+      history: [[14.30, 40.60], [14.40, 40.64], [14.47, 40.69], [14.50, 40.745], [14.535, 40.80], [14.545, 40.88], [14.50, 40.89], [14.46, 40.88]],
+      walk: [[14.46, 40.88], [14.41, 40.865], [14.37, 40.875], [14.31, 40.86], [14.27, 40.87]],
+      sites: [
+        { lon: 14.488, lat: 40.75, kind: 'done', label: 'POMPEII' },
+        { lon: 14.36, lat: 40.895, kind: 'puzzle', prompt: true, zh: '奥古斯塔水道', en: 'AQUA AUGUSTA' },
+        { lon: 14.08, lat: 40.80, kind: 'gate', label: 'MISENUM' },
+      ],
+      trail(c, pts) {
+        c.strokeStyle = RED; c.lineWidth = 1.4; c.setLineDash([2, 4]); c.lineCap = 'round';
+        c.beginPath(); pts.forEach((p, i) => i ? c.lineTo(...p) : c.moveTo(...p)); c.stroke(); c.setLineDash([]);
+      },
+      player(c, p, t) {
+        const b = p.moving ? Math.abs(Math.sin(t * 9)) * 2 : 0, x = p.x, y = p.y - b;
+        c.fillStyle = '#3a271633'; c.beginPath(); c.ellipse(p.x, p.y + 1, 6, 2, 0, 0, 7); c.fill();
+        c.fillStyle = INK;
+        c.beginPath(); c.moveTo(x - 4.5, y); c.lineTo(x - 2, y - 11); c.lineTo(x + 2, y - 11); c.lineTo(x + 4.5, y); c.fill();
+        c.beginPath(); c.arc(x, y - 14, 3, 0, 7); c.fill();
+        c.fillRect(x - 6, y - 17, 12, 1.6); c.fillRect(x - 3, y - 20, 6, 3.5);
+        c.fillStyle = RED; c.fillRect(x - 3, y - 17.8, 6, 1);
+      },
+      prompt: st => `${btn('A')}${st.zh}<small>${st.en}</small>`,
+      hud(s, g) {
+        el('div', 'hud plaque', `<div class="zh">坎帕尼亚</div><div class="en">CAMPANIA</div><div class="ll">${dms(g.lat, g.lon)}</div>`, s);
+        el('div', 'hud compass', compassSVG(), s);
+        el('div', 'hud bar', `<span class="slot veh">${ICON.boot}步行</span>` +
+          [['stone', 3], ['bronze', 1], ['clay', 2], ['olive', 4]].map(([k, n]) => `<span class="slot">${ICON[k]}${n}</span>`).join(''), s);
+      },
+    });
+  },
+
+  puzzle(s) {
+    const pc = canvas(); paper(pc.ctx, Object.assign({}, PAPER, { vignette: .3 })); pc.cv.className = 'map'; s.append(pc.cv);
+    // An arcade along the bottom.
+    const c = pc.ctx; c.strokeStyle = SEPIA; c.lineWidth = .9;
+    c.beginPath(); c.moveTo(0, 376); c.lineTo(640, 376); c.moveTo(0, 382); c.lineTo(640, 382); c.stroke();
+    for (let x = 6; x < 640; x += 34) {
+      c.beginPath(); c.moveTo(x, 436); c.lineTo(x, 402); c.arc(x + 14, 402, 14, Math.PI, 0); c.lineTo(x + 28, 436); c.stroke();
+      for (let k = 0; k < 4; k++) { c.beginPath(); c.moveTo(x + 2 + k * 1.5, 436); c.lineTo(x + 2 + k * 1.5, 404); c.stroke(); }
+    }
+    c.beginPath(); c.moveTo(0, 436); c.lineTo(640, 436); c.stroke();
+    el('div', 'p-head', `<div class="en">AQUA AUGUSTA</div><div class="zh">奥古斯塔水道 · 公元前 30 年</div>`, s);
+    el('div', 'p-foot', `${btn('A')}旋转石槽 &nbsp; ✚ 选择 &nbsp; ${btn('B')}离开`, s);
+    pipes(s);
+  },
+};
+
+// The aqueduct puzzle: rotate channel stones until the spring reaches the cistern.
+function pipes(s) {
+  const COLS = 6, ROWS = 4, T = 54, X0 = 320 - COLS * T / 2, Y0 = 92;
+  const N = 1, E = 2, S = 4, W = 8, dirs = [[N, 0, -1, S], [E, 1, 0, W], [S, 0, 1, N], [W, -1, 0, E]];
+  const rot = m => ((m << 1) | (m >> 3)) & 15;
+  const path = [[0, 1], [1, 1], [1, 2], [2, 2], [3, 2], [3, 1], [4, 1], [4, 2], [5, 2]];
+  const grid = Array.from({ length: ROWS }, () => Array(COLS).fill(0));
+  const dirTo = (a, b) => b[0] > a[0] ? E : b[0] < a[0] ? W : b[1] > a[1] ? S : N;
+  path.forEach((p, i) => {
+    const prev = i ? dirTo(p, path[i - 1]) : W, next = i < path.length - 1 ? dirTo(p, path[i + 1]) : E;
+    grid[p[1]][p[0]] = prev | next;
+  });
+  const r = rng(12), kinds = [N | S, N | E, N | E | S, N | E, N | S];
+  for (let y = 0; y < ROWS; y++) for (let x = 0; x < COLS; x++) if (!grid[y][x]) grid[y][x] = kinds[Math.floor(r() * kinds.length)];
+  // Scramble: each stone turned 1–3 quarters (base shape is kept, turns counts the offset).
+  const turns = grid.map(row => row.map(() => 1 + Math.floor(r() * 3)));
+  const src = [0, 1], dst = [5, 2];
+  const NS = 'http://www.w3.org/2000/svg';
+  const svg = document.createElementNS(NS, 'svg');
+  svg.setAttribute('viewBox', '0 0 640 480'); svg.setAttribute('width', 640); svg.setAttribute('height', 480);
+  s.appendChild(svg);
+  const add = (tag, attrs, parent = svg) => { const e = document.createElementNS(NS, tag); for (const k in attrs) e.setAttribute(k, attrs[k]); parent.appendChild(e); return e; };
+  add('rect', { x: X0 - 8, y: Y0 - 8, width: COLS * T + 16, height: ROWS * T + 16, fill: 'none', stroke: INK, 'stroke-width': 1.5 });
+  add('rect', { x: X0 - 4, y: Y0 - 4, width: COLS * T + 8, height: ROWS * T + 8, fill: '#d6bc8a55', stroke: INK, 'stroke-width': .6 });
+  // Spring and cistern.
+  const sy = Y0 + src[1] * T + T / 2, dy = Y0 + dst[1] * T + T / 2;
+  add('path', { d: `M${X0 - 8} ${sy} H${X0 - 46}`, stroke: WATER, 'stroke-width': 7 });
+  add('circle', { cx: X0 - 58, cy: sy, r: 14, fill: '#c6d3cf', stroke: INK, 'stroke-width': 1.5 });
+  add('path', { d: `M${X0 - 66} ${sy} q4 -6 8 0 t8 0`, stroke: WATER, fill: 'none', 'stroke-width': 1.5 });
+  add('text', { x: X0 - 58, y: sy + 30, 'text-anchor': 'middle', 'font-family': 'Cinzel', 'font-size': 9, 'font-weight': 700, fill: INK, 'letter-spacing': 2 }).textContent = 'FONS SERINI';
+  const outPipe = add('path', { d: `M${X0 + COLS * T + 8} ${dy} H${X0 + COLS * T + 44}`, stroke: '#00000000', 'stroke-width': 7 });
+  add('rect', { x: X0 + COLS * T + 44, y: dy - 16, width: 30, height: 32, fill: '#ead8ae', stroke: INK, 'stroke-width': 1.5 });
+  const pool = add('rect', { x: X0 + COLS * T + 47, y: dy + 13, width: 24, height: 0, fill: WATER });
+  for (const k of [0, 1, 2]) add('path', { d: `M${X0 + COLS * T + 48 + k * 8} ${dy + 16} v-10 a4 4 0 0 1 8 0 v10`, fill: 'none', stroke: INK, 'stroke-width': .8 });
+  add('text', { x: X0 + COLS * T + 59, y: dy + 32, 'text-anchor': 'middle', 'font-family': 'Cinzel', 'font-size': 9, 'font-weight': 700, fill: INK, 'letter-spacing': 2 }).textContent = 'PISCINA';
+  const cells = [];
+  for (let y = 0; y < ROWS; y++) for (let x = 0; x < COLS; x++) {
+    const g = add('g', { class: 'tile' });
+    const cx = X0 + x * T + T / 2, cy = Y0 + y * T + T / 2;
+    add('rect', { x: -T / 2 + 2, y: -T / 2 + 2, width: T - 4, height: T - 4, fill: '#e3cfa2', stroke: '#6b4a2b88', 'stroke-width': .8 }, g);
+    for (let k = 0; k < 6; k++) add('path', { d: `M${-T / 2 + 6 + k * 3} ${T / 2 - 4} l6 -6`, stroke: '#6b4a2b33', 'stroke-width': .6 }, g);
+    const m = grid[y][x];
+    const d = dirs.filter(([b]) => m & b).map(([, dx, dy]) => `M0 0 L${dx * T / 2} ${dy * T / 2}`).join(' ');
+    add('path', { d, stroke: SEPIA, 'stroke-width': 18, 'stroke-linecap': 'square' }, g);
+    add('path', { d, stroke: '#cdb68a', 'stroke-width': 11, 'stroke-linecap': 'square' }, g);
+    const wet = add('path', { d, stroke: WATER, 'stroke-width': 6, 'stroke-linecap': 'round', class: 'wet', opacity: 0 }, g);
+    add('circle', { r: 3, fill: SEPIA }, g);
+    const cell = { g, wet, x, y, cx, cy, base: m, turn: turns[y][x] };
+    g.addEventListener('click', () => { cell.turn++; sel = cell; draw(); });
+    cells.push(cell);
+  }
+  const cursor = add('rect', { width: T, height: T, fill: 'none', stroke: RED, 'stroke-width': 2.5, 'stroke-dasharray': '6 3' });
+  let sel = cells[0];
+  const done = el('div', 'solved', `<b>AQUA FLUIT</b><span>水道贯通 · 获得 石料 ×2 · 青铜 ×1</span>`, s);
+  const mask = c => { let m = c.base; for (let i = 0; i < (c.turn & 3); i++) m = rot(m); return m; };
+  function draw() {
+    for (const c of cells) c.g.style.transform = `translate(${c.cx}px, ${c.cy}px) rotate(${c.turn * 90}deg)`;
+    cursor.setAttribute('x', sel.cx - T / 2); cursor.setAttribute('y', sel.cy - T / 2);
+    // Flow from the spring.
+    const at = (x, y) => cells[y * COLS + x];
+    const wet = new Set(), q = [];
+    if (mask(at(...src)) & W) { wet.add(at(...src)); q.push(at(...src)); }
+    while (q.length) {
+      const c = q.shift(), m = mask(c);
+      for (const [b, dx, dy, back] of dirs) {
+        if (!(m & b)) continue;
+        const nx = c.x + dx, ny = c.y + dy;
+        if (nx < 0 || ny < 0 || nx >= COLS || ny >= ROWS) continue;
+        const n = at(nx, ny);
+        if (!wet.has(n) && (mask(n) & back)) { wet.add(n); q.push(n); }
+      }
+    }
+    for (const c of cells) c.wet.setAttribute('opacity', wet.has(c) ? 1 : 0);
+    const ok = wet.has(at(...dst)) && (mask(at(...dst)) & E);
+    outPipe.setAttribute('stroke', ok ? WATER : '#00000000');
+    pool.setAttribute('height', ok ? 18 : 0); pool.setAttribute('y', ok ? dy - 5 : dy + 13);
+    done.classList.toggle('on', ok);
+  }
+  draw();
+  // Show it solving itself once, slowly, unless someone plays.
+  let auto = true; svg.addEventListener('click', () => { auto = false; }, true);
+  const order = path.map(([x, y]) => at2(x, y));
+  function at2(x, y) { return cells[y * COLS + x]; }
+  let k = 0;
+  const timer = setInterval(() => {
+    if (!auto) return clearInterval(timer);
+    const c = order[k % order.length]; sel = c;
+    if ((c.turn & 3) !== 0) c.turn++; else k++;
+    draw();
+    if (k >= order.length) { clearInterval(timer); setTimeout(() => { if (!auto) return; for (const c of cells) c.turn = c.turn + 1 + Math.floor(Math.random() * 3); k = 0; draw(); }, 4000); }
+  }, 520);
+}
+
+function compassSVG() {
+  let pts = '';
+  for (let i = 0; i < 8; i++) {
+    const a = i * Math.PI / 4, L = i % 2 ? 18 : 31, w = i % 2 ? 4 : 6;
+    const x = 37 + Math.sin(a) * L, y = 37 - Math.cos(a) * L;
+    const lx = 37 + Math.sin(a - Math.PI / 2) * w, ly = 37 - Math.cos(a - Math.PI / 2) * w;
+    const rx = 37 + Math.sin(a + Math.PI / 2) * w, ry = 37 - Math.cos(a + Math.PI / 2) * w;
+    pts += `<path d="M${x} ${y} L${lx} ${ly} L37 37Z" fill="${i === 0 ? RED : INK}"/><path d="M${x} ${y} L${rx} ${ry} L37 37Z" fill="#ead8ae" stroke="${INK}" stroke-width=".6"/>`;
+  }
+  return `<svg viewBox="0 0 74 74" width="74" height="74" style="position:static"><circle cx="37" cy="37" r="24" fill="#ead8aecc" stroke="${INK}" stroke-width=".8"/><circle cx="37" cy="37" r="21" fill="none" stroke="${INK}" stroke-width=".4"/>${pts}<text x="37" y="7.5" text-anchor="middle" font-family="Cinzel" font-weight="700" font-size="8" fill="${RED}">N</text></svg>`;
+}
+const ICON = {
+  boot: `<svg width="18" height="18" viewBox="0 0 18 18"><path d="M5 2h5v8l5 3v3H3V13l2-1z" fill="${INK}"/><path d="M3 15h12" stroke="#ead8ae" stroke-width=".8"/></svg>`,
+  stone: `<svg width="18" height="18" viewBox="0 0 18 18"><path d="M2 12l3-6 6-2 5 4-1 6-8 1z" fill="#9b8a70" stroke="${INK}" stroke-width="1.1"/><path d="M5 6l3 4 7-2M8 10l-1 5" stroke="${INK}" stroke-width=".6" fill="none"/></svg>`,
+  bronze: `<svg width="18" height="18" viewBox="0 0 18 18"><circle cx="9" cy="9" r="6.5" fill="#b07a3c" stroke="${INK}" stroke-width="1.1"/><rect x="7" y="7" width="4" height="4" fill="#ead8ae" stroke="${INK}" stroke-width=".7"/></svg>`,
+  clay: `<svg width="18" height="18" viewBox="0 0 18 18"><path d="M6 2h6l-1 3c3 1 4 4 3 7-1 3-3 4-5 4s-4-1-5-4c-1-3 0-6 3-7z" fill="${RED}" stroke="${INK}" stroke-width="1.1"/></svg>`,
+  olive: `<svg width="18" height="18" viewBox="0 0 18 18"><path d="M3 15C7 11 11 7 15 3" stroke="${INK}" stroke-width="1"/><ellipse cx="8" cy="7" rx="3.4" ry="2" transform="rotate(-40 8 7)" fill="#6f7a3a" stroke="${INK}" stroke-width=".8"/><ellipse cx="12" cy="11" rx="3.4" ry="2" transform="rotate(-40 12 11)" fill="#6f7a3a" stroke="${INK}" stroke-width=".8"/></svg>`,
+};
+page(STYLE);
+</script>
+</body>
+</html>

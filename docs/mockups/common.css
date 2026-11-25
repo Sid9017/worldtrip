@@ -1,0 +1,27 @@
+/* Page chrome shared by the six style pages. Each style styles .screen itself. */
+* { box-sizing: border-box; }
+body { margin: 0; padding: 24px 32px 64px; background: #1b1a18; color: #d8d2c4; font: 14px/1.5 -apple-system, "PingFang SC", sans-serif; }
+body.bare { padding: 0; background: transparent; overflow: hidden; }
+header.chrome { display: grid; grid-template-columns: auto 1fr auto; gap: 4px 24px; align-items: baseline; margin-bottom: 20px; }
+header.chrome a { color: #c9b98f; text-decoration: none; }
+header.chrome h1 { margin: 0; font-size: 20px; font-weight: 600; color: #f1ead9; }
+header.chrome h1 small { font-weight: 400; color: #9d968a; margin-left: 8px; }
+header.chrome p { grid-column: 2 / 3; margin: 0; color: #9d968a; max-width: 760px; }
+header.chrome .zoom { grid-row: 1; grid-column: 3; display: flex; gap: 6px; }
+header.chrome button { background: #2c2a26; color: #d8d2c4; border: 1px solid #45413a; border-radius: 6px; padding: 3px 10px; cursor: pointer; }
+.frame { margin: 0 0 28px; }
+.frame h2 { font-size: 13px; font-weight: 500; color: #9d968a; margin: 0 0 8px; letter-spacing: .04em; }
+body.bare .frame { margin: 0; }
+body.bare .frame h2 { display: none; }
+/* ?sheet=1: the three screens side by side, for exported contact sheets. */
+body.sheet { display: flex; flex-wrap: wrap; gap: 0 18px; padding: 18px 20px 6px; width: 1996px; }
+body.sheet header.chrome { width: 100%; margin-bottom: 12px; }
+body.sheet header.chrome a, body.sheet header.chrome .zoom { display: none; }
+.box { position: relative; overflow: hidden; box-shadow: 0 8px 30px #0008; }
+body.bare .box { box-shadow: none; }
+.screen { position: absolute; left: 0; top: 0; width: 640px; height: 480px; overflow: hidden; transform-origin: 0 0; user-select: none; }
+.screen canvas { position: absolute; left: 0; top: 0; }
+.screen svg { position: absolute; left: 0; top: 0; }
+.prompt { position: absolute; transform: translate(-50%, calc(-100% - 22px)); transition: opacity .25s; white-space: nowrap; pointer-events: none; z-index: 5; }
+.btn { display: inline-grid; place-items: center; width: 1.45em; height: 1.45em; border-radius: 50%; font-weight: 700; font-size: .8em; line-height: 1; vertical-align: .08em; margin-right: .3em; }
+.hud { position: absolute; z-index: 4; pointer-events: none; }

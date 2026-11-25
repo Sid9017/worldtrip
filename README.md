@@ -1,5 +1,7 @@
 # Worldtrip · 墨游天下
 
+换机接续开发请先读[开发交接](docs/HANDOFF.md)。[完整游戏设计](DESIGN.md) · [羊皮纸三屏效果图](docs/mockups/shots/parchment.png)
+
 A world-travel puzzle exploration game for Gizlet OS handhelds (R36S,
 640×480), in Rust on raylib. You begin somewhere random on the real world's
 land under blank parchment; walking spreads ink outward and draws the map.
