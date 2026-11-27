@@ -6,6 +6,17 @@
 //! cargo run --release -p worldgen -- NE_DIR assets/world/terrain.bin [overview.ppm]
 //! ```
 //!
+//! A chapter sheet, a region drawn at a finer scale on the same grid:
+//!
+//! ```text
+//! cargo run --release -p worldgen -- --region WEST NORTH EAST SOUTH KM X0 Y0 NE_DIR OUT.bin
+//! ```
+//!
+//! The region's north-west corner lands on cell (X0, Y0) and each cell is
+//! KM kilometres on a side, east-west corrected for the region's middle
+//! latitude. Cells outside the region are sea. `src/world/naples.rs` uses
+//! the same projection.
+//!
 //! NE_DIR holds `ne_10m_land.geojson`, `ne_10m_lakes.geojson`,
 //! `ne_10m_rivers_lake_centerlines.geojson` and optionally
 //! `ne_10m_minor_islands.geojson`.
@@ -30,6 +41,7 @@
 
 use serde_json::Value;
 use std::path::Path;
+use std::sync::OnceLock;
 
 const W: usize = 16384;
 const H: usize = 6912;
@@ -49,7 +61,42 @@ const DESERT: u8 = 6;
 const ICE: u8 = 7;
 const KINDS: usize = 8;
 
+/// A chapter sheet; see the module documentation.
+#[derive(Clone, Copy, Debug)]
+struct Region {
+    west: f64,
+    north: f64,
+    east: f64,
+    south: f64,
+    km: f64,
+    x0: f64,
+    y0: f64,
+}
+
+impl Region {
+    /// Cells per degree of longitude and of latitude.
+    fn per_degree(&self) -> (f64, f64) {
+        let mid = ((self.north + self.south) / 2.0).to_radians();
+        (111.32 * mid.cos() / self.km, 110.95 / self.km)
+    }
+
+    fn cell(&self, lon: f64, lat: f64) -> (f64, f64) {
+        let (sx, sy) = self.per_degree();
+        (self.x0 + (lon - self.west) * sx, self.y0 + (self.north - lat) * sy)
+    }
+
+    fn contains(&self, col: usize, row: usize) -> bool {
+        let (x1, y1) = self.cell(self.east, self.south);
+        (self.x0..x1).contains(&(col as f64 + 0.5)) && (self.y0..y1).contains(&(row as f64 + 0.5))
+    }
+}
+
+static REGION: OnceLock<Region> = OnceLock::new();
+
 fn to_cell(lon: f64, lat: f64) -> (f64, f64) {
+    if let Some(r) = REGION.get() {
+        return r.cell(lon, lat);
+    }
     ((lon + 180.0) / 360.0 * W as f64, (NORTH - lat) / (NORTH - SOUTH) * H as f64)
 }
 
@@ -220,8 +267,28 @@ fn biome(col: usize, row: usize) -> u8 {
     GRASS
 }
 
+/// Placeholder ground for a chapter sheet: grassland with patches of wood.
+fn region_biome(col: usize, row: usize) -> u8 {
+    let (x, y) = (col as f64, row as f64);
+    if 0.65 * noise(x, y, 48.0, 3) + 0.35 * noise(x, y, 14.0, 4) > 0.62 {
+        FOREST
+    } else {
+        GRASS
+    }
+}
+
 fn main() {
-    let args: Vec<String> = std::env::args().skip(1).collect();
+    let mut args: Vec<String> = std::env::args().skip(1).collect();
+    if args.first().is_some_and(|a| a == "--region") {
+        let n: Vec<f64> = args.get(1..8).map(|v| v.iter().filter_map(|a| a.parse().ok()).collect()).unwrap_or_default();
+        if n.len() != 7 {
+            eprintln!("usage: worldgen --region WEST NORTH EAST SOUTH KM X0 Y0 NE_DIR OUT.bin");
+            std::process::exit(2);
+        }
+        let r = Region { west: n[0], north: n[1], east: n[2], south: n[3], km: n[4], x0: n[5], y0: n[6] };
+        REGION.set(r).expect("set once");
+        args.drain(..8);
+    }
     if args.len() < 2 {
         eprintln!("usage: worldgen NE_DIR OUT.bin [overview.ppm]");
         std::process::exit(2);
@@ -239,10 +306,16 @@ fn main() {
     }
 
     eprintln!("biomes…");
+    let region = REGION.get().copied();
     for row in 0..H {
         for col in 0..W {
-            if grid[row * W + col] != OCEAN {
-                grid[row * W + col] = biome(col, row);
+            let i = row * W + col;
+            match region {
+                // The rest of the world, squeezed through the sheet's projection, is dropped.
+                Some(r) if !r.contains(col, row) => grid[i] = OCEAN,
+                Some(_) if grid[i] != OCEAN => grid[i] = region_biome(col, row),
+                None if grid[i] != OCEAN => grid[i] = biome(col, row),
+                _ => {}
             }
         }
     }

@@ -39,7 +39,7 @@ pub fn get() -> Rc<Assets> {
     ASSETS.with(|a| a.get().cloned().expect("assets are loaded after the window opens"))
 }
 
-fn root() -> PathBuf {
+pub fn root() -> PathBuf {
     let mut tries = Vec::new();
     if let Some(d) = std::env::var_os("GIZLET_APP_DIR") {
         tries.push(PathBuf::from(d));

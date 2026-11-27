@@ -1,4 +1,4 @@
 # Things the Workshop makes. kind vehicle: speed multiplies walking speed.
-# cost: material:count pairs, comma separated.
-key	kind	zh	en	speed	cost
-horse	vehicle	骏马	Horse	2.5	jade:2,gold:1
+# cost: material:count pairs, comma separated. track: foot, hoof, wheels or wake.
+key	kind	zh	en	speed	cost	track
+horse	vehicle	骏马	Horse	2.5	jade:2,gold:1	hoof

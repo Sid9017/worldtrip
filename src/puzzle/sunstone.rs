@@ -216,7 +216,13 @@ impl Puzzle for SunStone {
         std::mem::take(&mut self.moves)
     }
 
+    fn draw_controls(&self, _action: &str, leave: &str) {
+        art::prompts(&[("↑↓", art::Glyph::Ring), ("←→", art::Glyph::Turn), (leave, art::Glyph::Back)]);
+    }
+
     fn draw(&self, cx: f32, cy: f32, lang: Lang) {
+        fret_frieze(396.0);
+        gfx::text_wrapped(tx::SUNSTONE_HINT.get(lang), 22.0, 96.0, 112.0, 13.0, 19.0, pal::SEPIA, Align::Left);
         let open = self.open_t.map_or(0.0, |o| ease_out(o / 0.8));
         let fills = [rgb(0xE3CFA2), rgb(0xDCC392), rgb(0xE3CFA2), rgb(0xD6BC8A)];
         let linked = self.links[self.sel].map(|(j, _)| j);
@@ -346,6 +352,37 @@ impl Puzzle for SunStone {
                 gfx::text_wrapped(&s, cx - 298.0, cy + 30.0, 112.0, 13.0, 18.0, pal::VERMILION, Align::Left);
             }
         }
+    }
+}
+
+/// The stepped fret of Mexica stonework, as a frieze along the foot.
+fn fret_frieze(y: f32) {
+    use pal::SEPIA;
+    gfx::rect(0.0, y, gfx::W, 0.9, SEPIA);
+    gfx::rect(0.0, y + 4.0, gfx::W, 0.9, SEPIA);
+    gfx::rect(0.0, y + 40.0, gfx::W, 0.9, SEPIA);
+    let mut x = -6.0;
+    while x < gfx::W {
+        let b = y + 36.0;
+        art::polyline(
+            &[
+                (x, b),
+                (x, y + 10.0),
+                (x + 20.0, y + 10.0),
+                (x + 20.0, b - 7.0),
+                (x + 9.0, b - 7.0),
+                (x + 9.0, y + 18.0),
+                (x + 14.0, y + 18.0),
+            ],
+            1.0,
+            SEPIA,
+        );
+        gfx::line(x, b, x + 30.0, b, 1.0, SEPIA);
+        for k in 0..4 {
+            let hx = x + 23.0 + k as f32 * 1.6;
+            gfx::line(hx, y + 12.0, hx, b - 2.0, 0.5, fade(SEPIA, 0.5));
+        }
+        x += 30.0;
     }
 }
 

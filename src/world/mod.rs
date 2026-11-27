@@ -2,9 +2,12 @@
 //! carry and own, and the sites around them. No drawing here, so tests can
 //! play it.
 
+pub mod click_walk;
 pub mod fog;
 pub mod map;
+pub mod naples;
 pub mod sites;
+pub mod tracks;
 pub mod travel;
 
 use crate::data::{self, SiteKind};
@@ -18,8 +21,6 @@ use std::rc::Rc;
 
 /// How far around the traveller the fog lifts, in cells.
 pub const SIGHT: f32 = 7.0;
-/// How fast revealed ink spreads, in cells per second.
-const SPREAD: f32 = 9.0;
 
 /// Things that happened in a frame, for sound and decoration.
 #[derive(Clone, Debug, PartialEq)]
@@ -27,6 +28,14 @@ pub enum Event {
     Lit(usize),
     Teleported,
     Crafted(&'static str),
+    /// An achievement key earned (see `naples::ACHIEVEMENTS`).
+    Achieved(&'static str),
+    /// The ground starts shaking: the eruption is near.
+    Tremor,
+    /// Vesuvius erupts.
+    Erupted,
+    /// This life is over.
+    Died,
 }
 
 #[derive(Debug, PartialEq, Eq)]
@@ -53,8 +62,8 @@ pub struct World {
     pub vehicles: BTreeSet<String>,
     pub riding: Option<String>,
     pub events: Vec<Event>,
-    /// Where the traveller has walked this session, for the red route on the map.
-    pub trail: Vec<(f32, f32)>,
+    pub tracks: tracks::Tracks,
+    pub trip: Option<naples::TripLog>,
 }
 
 impl World {
@@ -62,12 +71,49 @@ impl World {
     pub fn new_journey(map: Rc<Map>, seed: u64) -> World {
         let pos = travel::random_spawn(&map, seed);
         let sites = sites::place(&map, pos, seed);
+        Self::start(map, seed, pos, sites)
+    }
+
+    /// A life in AD 79 on the Bay of Naples sheet, born at a birthplace.
+    pub fn bay_of_naples(map: Rc<Map>, born: usize) -> World {
+        let (pos, sites) = (naples::birth(&map, born), naples::sites(&map));
+        let mut w = Self::start(map, 79, pos, sites);
+        w.trip = Some(naples::TripLog { born: (born % naples::BIRTHPLACES.len()) as u8, ..Default::default() });
+        w
+    }
+
+    /// Runs this life's clock: the warning, the eruption, the surge.
+    fn live(&mut self, dt: f32) {
+        let pos = self.pos;
+        let Some(log) = &mut self.trip else { return };
+        if log.dead {
+            return;
+        }
+        let (before, now) = (log.clock, log.clock + dt);
+        log.clock = now;
+        let crossed = |t: f32| before < t && now >= t;
+        if crossed(naples::ERUPT_AT - naples::WARNING) {
+            self.events.push(Event::Tremor);
+        }
+        if crossed(naples::ERUPT_AT) {
+            self.events.push(Event::Erupted);
+        }
+        if map::dist(pos, naples::vesuvius()) < naples::surge(now) {
+            log.dead = true;
+            self.events.push(Event::Died);
+        } else if crossed(naples::CALM_AT) {
+            self.events.push(Event::Achieved("escape"));
+        }
+    }
+
+    fn start(map: Rc<Map>, seed: u64, pos: (f32, f32), sites: Vec<Site>) -> World {
         let mut w = World {
             map,
             seed,
             fog: Fog::new(),
             spread: Spread::default(),
             pos,
+            trip: None,
             face: 1.0,
             walk: 0.0,
             moving: false,
@@ -77,9 +123,9 @@ impl World {
             vehicles: BTreeSet::new(),
             riding: None,
             events: Vec::new(),
-            trail: vec![pos],
+            tracks: Default::default(),
         };
-        w.reveal(0.0);
+        w.reveal();
         w
     }
 
@@ -97,6 +143,7 @@ impl World {
             fog,
             spread: Spread::default(),
             pos: j.pos,
+            trip: j.trip,
             face: 1.0,
             walk: 0.0,
             moving: false,
@@ -106,15 +153,16 @@ impl World {
             vehicles: j.vehicles.clone(),
             riding: j.riding.clone().filter(|r| j.vehicles.contains(r)),
             events: Vec::new(),
-            trail: vec![j.pos],
+            tracks: Default::default(),
         };
-        w.reveal(0.0);
+        w.reveal();
         w
     }
 
     pub fn journey(&self) -> Journey {
         Journey {
             seed: self.seed,
+            trip: self.trip,
             pos: self.pos,
             materials: self.materials.clone(),
             vehicles: self.vehicles.clone(),
@@ -123,12 +171,10 @@ impl World {
         }
     }
 
-    /// Lifts the fog around the traveller; new cells spread from `start` cells out.
-    fn reveal(&mut self, start: f32) {
+    /// Record exploration immediately; only newly seen cells take part in the ink animation.
+    fn reveal(&mut self) {
         let new = self.fog.reveal_disc(self.pos.0, self.pos.1, SIGHT);
-        if !new.is_empty() {
-            self.spread.add(&new, self.pos, SPREAD, start);
-        }
+        self.spread.add(&new);
     }
 
     /// How many times faster than walking the traveller goes now.
@@ -147,17 +193,15 @@ impl World {
             if dir.0.abs() > 0.2 {
                 self.face = dir.0.signum();
             }
-            if self.trail.last().is_none_or(|&p| map::dist(p, self.pos) > 0.6) {
-                if self.trail.len() >= 4000 {
-                    self.trail.drain(..1000);
-                }
-                self.trail.push(self.pos);
-            }
         }
+        let kind =
+            self.riding.as_deref().and_then(|r| data::get().recipe(r)).map_or(tracks::TrackKind::Foot, |r| r.track);
+        self.tracks.update(dt, before, self.pos, kind);
         if self.moving || !self.fog.get(self.pos.0.floor() as i32, self.pos.1.floor() as i32) {
-            self.reveal(SIGHT - 1.5);
+            self.reveal();
         }
         self.spread.update(dt);
+        self.live(dt);
         let k = 1.0 - (-dt * 6.0).exp();
         self.cam.x = map::wrap_x(self.cam.x + map::dx(self.cam.x, self.pos.0) * k);
         self.cam.y += (self.pos.1 - self.cam.y) * k;
@@ -181,7 +225,9 @@ impl World {
             return false;
         }
         s.done = true;
+        let key = s.key;
         self.events.push(Event::Lit(i));
+        self.achieve(key);
         true
     }
 
@@ -199,20 +245,36 @@ impl World {
             .find(|&(px, py)| travel::clear(&self.map, px, py))
             .unwrap_or((x, y));
         self.cam = Cam { x: self.pos.0, y: self.pos.1 };
-        self.trail.push(self.pos);
-        self.reveal(0.0);
+        self.tracks.clear();
+        self.reveal();
+        if self.sites[i].key == naples::PORT && self.vehicles.contains("horse") {
+            if let Some(log) = &mut self.trip {
+                log.returned = true;
+            }
+        }
         self.events.push(Event::Teleported);
         true
     }
 
-    /// Marks a puzzle site solved and hands over its rewards, once.
+    /// The achievement a chapter site brings, once it is done.
+    fn achieve(&mut self, site: &str) {
+        if self.trip.is_some() {
+            if let Some(a) = naples::site_achievement(site) {
+                self.events.push(Event::Achieved(a));
+            }
+        }
+    }
+
+    /// Marks a puzzle solved, or a lore site read, and hands over its rewards, once.
     pub fn solve(&mut self, i: usize) -> Vec<(&'static str, u32)> {
         let Some(s) = self.sites.get_mut(i) else { return Vec::new() };
-        if s.kind() != SiteKind::Puzzle || s.done {
+        if s.kind() == SiteKind::Teleport || s.done {
             return Vec::new();
         }
         s.done = true;
+        let key = s.key;
         let rewards = s.def().rewards.clone();
+        self.achieve(key);
         for &(k, n) in &rewards {
             *self.materials.entry(k.to_string()).or_default() += n;
         }
@@ -277,7 +339,7 @@ mod tests {
     fn a_journey_has_its_sites_on_land() {
         for seed in [1u64, 2, 3, 99] {
             let w = World::new_journey(test_map(), seed);
-            assert_eq!(w.sites.len(), data::get().sites.len(), "seed {seed}");
+            assert_eq!(w.sites.len(), data::get().sites.iter().filter(|s| s.max > 0).count(), "seed {seed}");
             for s in &w.sites {
                 let (x, y) = s.pos();
                 assert!(travel::clear(&w.map, x, y), "seed {seed}: {} in the water", s.key);
@@ -327,6 +389,36 @@ mod tests {
         assert!(w.fog.get(w.pos.0 as i32, w.pos.1 as i32));
         assert!(w.events.contains(&Event::Teleported));
         let _ = start;
+    }
+
+    #[test]
+    fn ink_walk_crosses_a_chunk_then_settles_and_retraces_without_replay() {
+        let m = test_map();
+        let mut w = World::new_journey(m.clone(), 18);
+        let start_chunk = w.pos.0 as i32 / map::CHUNK;
+        let dt = 1.0 / 60.0;
+        let diagonal = std::f32::consts::FRAC_1_SQRT_2;
+        for _ in 0..240 {
+            w.update(dt, (1.0, 0.0));
+        }
+        assert!(w.spread.active());
+        assert_eq!(w.pos.0 as i32 / map::CHUNK, start_chunk);
+        for _ in 0..180 {
+            w.update(dt, (diagonal, diagonal));
+        }
+        assert_ne!(w.pos.0 as i32 / map::CHUNK, start_chunk);
+        for _ in 0..180 {
+            w.update(dt, (0.0, 0.0));
+        }
+        assert!(!w.spread.active());
+        let explored = w.fog.count;
+        let mut w = World::resume(m, &w.journey(), Fog::decode(&w.fog.encode()).unwrap());
+        assert!(!w.spread.active());
+        for _ in 0..90 {
+            w.update(dt, (-diagonal, -diagonal));
+        }
+        assert_eq!(w.fog.count, explored);
+        assert!(!w.spread.active());
     }
 
     #[test]

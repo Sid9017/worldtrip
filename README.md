@@ -18,6 +18,8 @@ Parchment mockup (`docs/mockups/parchment.html`). The design is in
 cargo run --release
 ```
 
+Choose **Bay of Naples / 那不勒斯湾** on the title screen for the Roman aqueduct itinerary. Walk west from Nola to Ponti Rossi, turn the channel stones to fill the cistern, then summon a horse and ride to Puteoli. Use the Atlas to return to its lit waystone. Selecting Bay of Naples again resumes its own slot under `save/naples/`.
+
 | Keys | Pad | What |
 | --- | --- | --- |
 | WASD / arrows | stick / D-pad | Walk (the stick's push sets the pace) |
@@ -29,6 +31,8 @@ cargo run --release
 | Esc / P | Start | Pause menu |
 | Q / E | L1 / R1 | Atlas zoom |
 
+On macOS, left-click a reachable point in the world to walk there. The small ink ring marks the destination. Click again to retarget; using the stick, WASD or arrows takes over immediately. Footsteps or hoofprints briefly mark where you actually travelled, then fade; they are not a permanent route on the Atlas.
+
 Progress goes to `./save` (`GIZLET_SAVE_DIR` on Gizlet OS): `progress.txt`
 and the explored map in `fog.bin`.
 
@@ -38,7 +42,7 @@ to the sites, solves the stone and summons the horse by itself),
 
 Screenshots: `WORLDTRIP_CAPTURE=out.png WORLDTRIP_SCENE=world` renders one
 frame and exits. Scenes are `title`, `world`, `reveal`, `atlas`, `puzzle`,
-`workshop`, `codex` and `icon`; `WORLDTRIP_SEED` picks the journey and
+`workshop`, `codex`, `icon`, and the `ink-walk` / `ink-ride` movement checks; `WORLDTRIP_SEED` picks the journey and
 `WORLDTRIP_AT` the moment.
 
 ## Tests

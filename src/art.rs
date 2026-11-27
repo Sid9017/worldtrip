@@ -465,6 +465,18 @@ pub fn horse_icon(x: f32, y: f32, s: f32) {
 /// A button: an inked roundel with the letter in paper. Returns its width.
 pub fn button(label: &str, x: f32, y: f32, size: f32, hot: bool) -> f32 {
     let fill = if hot { VERMILION } else { INK };
+    if matches!(label, "Start" | "Select") {
+        // The two small system keys, not words in a pill.
+        let w = size * 1.22;
+        gfx::rrect(x, y + size * 0.2, w, size * 0.6, size * 0.3, fill);
+        let (cx, cy) = (x + w * 0.5, y + size * 0.5);
+        if label == "Start" {
+            gfx::tri((cx - 2., cy - 3.), (cx - 2., cy + 3.), (cx + 3., cy), PAPER_LIGHT);
+        } else {
+            gfx::line(cx - 3., cy, cx + 3., cy, 1.6, PAPER_LIGHT);
+        }
+        return w;
+    }
     let ts = size * 0.62;
     if label.chars().count() == 1 {
         let r = size / 2.0;
@@ -478,50 +490,144 @@ pub fn button(label: &str, x: f32, y: f32, size: f32, hot: bool) -> f32 {
     w
 }
 
+/// Small ink drawings for actions. Physical key legends remain independent (including swapped A/B).
+#[derive(Clone, Copy)]
+pub enum Glyph {
+    Map,
+    Menu,
+    Boot,
+    Horse,
+    Back,
+    Confirm,
+    Play,
+    Zoom,
+    Travel,
+    Turn,
+    Ring,
+    Pick,
+    Collect,
+    Hammer,
+    Globe,
+    Inspect,
+    Light,
+}
+
+pub fn glyph(g: Glyph, x: f32, y: f32) {
+    use Glyph::*;
+    gfx::transformed(x, y, 0., 1., 1., || {
+        let line = |pts: &[(f32, f32)]| polyline(pts, 1.55, INK);
+        match g {
+            Map => {
+                line(&[
+                    (-8., -5.),
+                    (-3., -7.),
+                    (2., -5.),
+                    (8., -7.),
+                    (8., 5.),
+                    (2., 7.),
+                    (-3., 5.),
+                    (-8., 7.),
+                    (-8., -5.),
+                ]);
+                line(&[(-3., -7.), (-3., 5.)]);
+                line(&[(2., -5.), (2., 7.)]);
+            }
+            Menu => {
+                for y in [-4.5, 0., 4.5] {
+                    line(&[(-7., y), (7., y)]);
+                }
+            }
+            Boot => boot_icon(0., 0., 1.1),
+            Horse => horse_icon(0., 0., 1.05),
+            Back => {
+                line(&[(-1., -6.), (-7., 0.), (-1., 5.)]);
+                line(&[(-6., 0.), (3., 0.), (6., -2.), (6., -5.)]);
+            }
+            Confirm => line(&[(-7., 0.), (-2., 5.), (7., -5.)]),
+            Play => gfx::tri((-4., -6.), (-4., 6.), (6., 0.), INK),
+            Zoom | Inspect => {
+                circle_line(-2., -2., 4.6, 1.5, INK);
+                line(&[(1.5, 1.5), (7., 7.)]);
+                if matches!(g, Zoom) {
+                    line(&[(-4., -2.), (0., -2.)]);
+                    line(&[(-2., -4.), (-2., 0.)]);
+                }
+            }
+            Travel => {
+                line(&[(-6., 6.), (-2., -2.), (7., -7.), (3., 3.), (-6., 6.)]);
+                line(&[(-2., -2.), (2., 2.)]);
+            }
+            Turn => {
+                gfx::ring(0., 0., 4.7, 6.3, 35., 325., INK);
+                line(&[(2., -4.), (6., -3.), (6., -7.)]);
+            }
+            Ring => {
+                circle_line(0., 0., 6.4, 1.5, INK);
+                circle_line(0., 0., 3.2, 1.4, INK);
+            }
+            Pick => {
+                for (a, b) in [(-1., -1.), (1., -1.), (1., 1.), (-1., 1.)] {
+                    line(&[(3. * a, 6. * b), (6. * a, 6. * b), (6. * a, 3. * b)]);
+                }
+                gfx::circle(0., 0., 1.5, INK);
+            }
+            Collect => {
+                line(&[(-7., 2.), (-6., 6.), (6., 6.), (7., 2.)]);
+                line(&[(0., -7.), (0., 2.)]);
+                line(&[(-3., -1.), (0., 2.), (3., -1.)]);
+            }
+            Hammer => {
+                gfx::transformed(0., 0., 35., 1., 1., || {
+                    gfx::rect(-1.2, -3., 2.4, 11., INK);
+                    gfx::rect(-5., -6., 10., 4.5, INK);
+                });
+            }
+            Globe => {
+                circle_line(0., 0., 6.5, 1.4, INK);
+                line(&[(-6., 0.), (6., 0.)]);
+                for k in [-1., 1.] {
+                    gfx::curve((0., -6.), (6. * k, 0.), (0., 6.), 1.1, INK);
+                }
+            }
+            Light => {
+                gfx::tri((-3., 3.), (0., -7.), (4., 3.), VERMILION);
+                line(&[(-4., 5.), (4., 5.)]);
+            }
+        }
+    });
+}
+
 fn button_width(label: &str, size: f32) -> f32 {
-    if label.chars().count() == 1 {
+    if matches!(label, "Start" | "Select") {
+        size * 1.22
+    } else if label.chars().count() == 1 {
         size
     } else {
         gfx::measure(label, size * 0.62) + size * 0.6
     }
 }
 
-/// Prompts centred along the foot of the sheet, in sepia: `(button, action)` pairs.
-pub fn prompts(items: &[(&str, &str)]) {
-    let (size, ts, gap) = (17.0, 14.0, 22.0);
-    let width = |b: &str, a: &str| button_width(b, size) + 5.0 + gfx::measure(a, ts);
-    let total: f32 = items.iter().map(|(b, a)| width(b, a)).sum::<f32>() + gap * (items.len() as f32 - 1.0);
-    let mut x = 320.0 - total / 2.0;
-    for (b, a) in items {
-        let bw = button(b, x, 449.0, size, false);
-        gfx::text(a, x + bw + 5.0, 450.0, ts, INK_SOFT, Align::Left);
-        x += width(b, a) + gap;
+/// Unboxed key + pictogram pairs. Same pair spacing in world and menu screens.
+fn prompt_row(items: &[(&str, Glyph)], right: bool) {
+    const KEY: f32 = 16.;
+    const ICON: f32 = 16.;
+    const SPACE: f32 = 4.;
+    const GAP: f32 = 15.;
+    let width = items.iter().map(|(b, _)| button_width(b, KEY) + SPACE + ICON).sum::<f32>()
+        + GAP * items.len().saturating_sub(1) as f32;
+    let (mut x, y) = if right { (gfx::W - 14. - width, 456.) } else { ((gfx::W - width) / 2., 449.) };
+    for &(key, action) in items {
+        let w = button(key, x, y, KEY, false);
+        glyph(action, x + w + SPACE + ICON / 2., y + KEY / 2.);
+        x += w + SPACE + ICON + GAP;
     }
 }
 
-/// Small prompts tucked into the bottom-right corner.
-pub fn corner_prompts(items: &[(&str, &str)]) {
-    let (size, ts) = (14.0, 12.0);
-    let total: f32 = items.iter().map(|(b, a)| gfx::measure(a, ts) + button_width(b, size) + 16.0).sum();
-    gfx::rect(624.0 - total, 453.0, total + 10.0, 22.0, fade(PAPER_LIGHT, 0.75));
-    gfx::rect(624.0 - total, 453.0, total + 10.0, 0.8, SEPIA);
-    let mut x = 628.0;
-    for (b, a) in items.iter().rev() {
-        let aw = gfx::measure(a, ts);
-        x -= aw;
-        gfx::text(a, x, 458.0, ts, INK_SOFT, Align::Left);
-        x -= button_width(b, size) + 4.0;
-        button(b, x, 457.0, size, false);
-        x -= 12.0;
-    }
+pub fn prompts(items: &[(&str, Glyph)]) {
+    prompt_row(items, false);
 }
-
-/// A plaque pasted on the map: light paper, a double ink border and a soft shadow.
-pub fn plaque(x: f32, y: f32, w: f32, h: f32) {
-    gfx::rect(x + 2.0, y + 3.0, w, h, fade(INK, 0.1));
-    gfx::rect(x, y, w, h, PAPER_LIGHT);
-    rect_line(x, y, w, h, 1.5, INK);
-    rect_line(x - 3.0, y - 3.0, w + 6.0, h + 6.0, 0.8, INK);
+pub fn corner_prompts(items: &[(&str, Glyph)]) {
+    prompt_row(items, true);
 }
 
 /// A larger panel: paper, a double rule, and a flourish in each corner.
@@ -579,6 +685,61 @@ pub fn compass(x: f32, y: f32, size: f32) {
         polyline(&[tip, right, (x, y)], 0.6, INK);
     }
     gfx::text("N", x, y - 37.5 * s, 9.0 * s.max(0.9), VERMILION, Align::Center);
+}
+
+/// A small brass pocket compass for the HUD. Light falls from the upper left:
+/// the bezel is shaded by angle, every point has a lit and a shaded half.
+pub fn compass_metal(x: f32, y: f32, r: f32) {
+    use std::f32::consts::{FRAC_PI_2, FRAC_PI_4};
+    let brass_dark = rgb(0x5E4421);
+    let brass = rgb(0xB08A47);
+    let brass_light = rgb(0xF0DCA2);
+    let lit = |deg: f32| 0.5 + 0.5 * (deg.to_radians() - 225f32.to_radians()).cos();
+    gfx::circle(x + 0.8, y + 1.3, r + 0.8, fade(INK, 0.22));
+    // Bezel: short arcs, each coloured by how it faces the light.
+    let steps = 48;
+    for k in 0..steps {
+        let a0 = k as f32 * 360.0 / steps as f32;
+        let a1 = a0 + 360.0 / steps as f32 + 0.4;
+        let l = lit(a0 + 180.0 / steps as f32);
+        let c = if l > 0.5 { mix(brass, brass_light, (l - 0.5) * 2.0) } else { mix(brass_dark, brass, l * 2.0) };
+        gfx::ring(x, y, r * 0.78, r, a0, a1, c);
+    }
+    circle_line(x, y, r, 0.6, brass_dark);
+    // The face, slightly sunk: darker toward the light because the bezel shades it.
+    gfx::circle(x, y, r * 0.78, rgb(0xE9DDBC));
+    gfx::ring(x, y, r * 0.66, r * 0.78, 150.0, 300.0, fade(brass_dark, 0.16));
+    circle_line(x, y, r * 0.78, 0.5, brass_dark);
+    for i in 0..16 {
+        let a = i as f32 * std::f32::consts::PI / 8.0;
+        let (r0, r1) = if i % 4 == 0 { (r * 0.6, r * 0.76) } else { (r * 0.68, r * 0.76) };
+        gfx::line(x + a.sin() * r0, y - a.cos() * r0, x + a.sin() * r1, y - a.cos() * r1, 0.45, fade(brass_dark, 0.7));
+    }
+    // Points: diagonals in brass under cardinals in steel; north tipped red.
+    let at = |ang: f32, d: f32| (x + ang.sin() * d, y - ang.cos() * d);
+    for pass in 0..2 {
+        for i in 0..8 {
+            if (i % 2 == 0) != (pass == 1) {
+                continue;
+            }
+            let a = i as f32 * FRAC_PI_4;
+            let (len, half) = if i % 2 == 0 { (r * 0.92, r * 0.17) } else { (r * 0.55, r * 0.13) };
+            let tip = at(a, len);
+            let (left, right) = (at(a - FRAC_PI_2, half), at(a + FRAC_PI_2, half));
+            let (light, shade) = match i {
+                0 => (rgb(0xE0604A), rgb(0x8E2A1C)),
+                _ if i % 2 == 0 => (rgb(0xE8E6DE), rgb(0x6F7376)),
+                _ => (brass_light, brass_dark),
+            };
+            // The half facing the upper left catches the light.
+            let left_lit = lit((a - FRAC_PI_2).to_degrees() - 90.0) > 0.5;
+            gfx::tri(tip, left, (x, y), if left_lit { light } else { shade });
+            gfx::tri(tip, right, (x, y), if left_lit { shade } else { light });
+        }
+    }
+    gfx::circle(x, y, r * 0.12 + 0.6, brass_dark);
+    gfx::circle(x, y, r * 0.12, brass);
+    gfx::circle(x - r * 0.04, y - r * 0.04, r * 0.05, brass_light);
 }
 
 /// A seal-like stamp: a red double frame round a Latin line and a Chinese line.

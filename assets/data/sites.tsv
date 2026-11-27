@@ -1,6 +1,14 @@
-# Sites placed around a new journey's spawn, min..max cells away by land.
-# kind: puzzle (rewards on solving) or teleport (a waystone to light).
-# rewards: material:count pairs, comma separated, or -.
-key	kind	zh	en	min	max	rewards
-sunstone	puzzle	太阳石	Sun Stone	5	9	jade:3,gold:2,obsidian:1
-waystone	teleport	驿站石	Waystone	14	22	-
+# Free-roam sites use min..max cells from spawn. Regional sites have fixed world positions (0/0).
+# kind: puzzle (rewards on solving), teleport (a waystone to light) or lore (read; may give).
+# rewards: material:count pairs, comma separated, or -. note: what a lore site says, or -.
+key	kind	zh	en	min	max	rewards	note_zh	note_en
+sunstone	puzzle	太阳石	Sun Stone	5	9	jade:3,gold:2,obsidian:1	-	-
+waystone	teleport	驿站石	Waystone	14	22	-	-	-
+nola_courier	lore	诺拉信使	Nola courier	0	0	-	信要送到波佐利。顺着古水道往西走。	This letter is for Puteoli. Follow the old aqueduct west.
+aqua_shaft	lore	水道检修井	Aqueduct shaft	0	0	-	暗渠在地下向西延伸，红桥那段断了。	The channel runs west underground. It has failed at Ponti Rossi.
+aqua_augusta	puzzle	奥古斯塔水道	Aqua Augusta	0	0	jade:2,gold:1	-	-
+neapolis	lore	那不勒斯城	Neapolis	0	0	-	去波佐利，可走波西利波山下的古隧道。	For Puteoli, take the old tunnel under Posillipo hill.
+crypta	lore	那不勒斯隧道	Crypta Neapolitana	0	0	-	罗马人凿穿山体。塞涅卡说里面尘土蔽日、漆黑一片。	Romans cut through the hill. Seneca found it all dust and darkness.
+solfatara	lore	索尔法塔拉	Solfatara	0	0	-	硫气从地缝里冒出来。港口就在山下。	Sulphur steams from the ground. The harbour lies below.
+puteoli	teleport	波佐利港	Puteoli	0	0	-	-	-
+piscina	lore	神奇水池	Piscina Mirabilis	0	0	gold:1	奥古斯塔水道的尽头：为米塞努姆舰队供水的地下大蓄水池。	The end of the Aqua Augusta: a vast cistern for the fleet at Misenum.

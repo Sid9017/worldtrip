@@ -17,6 +17,9 @@ pub fn terrain_speed(map: &Map, x: f32, y: f32) -> f32 {
 
 /// Whether the traveller's footprint fits at a point.
 pub fn clear(map: &Map, x: f32, y: f32) -> bool {
+    if map.bounds.is_some_and(|(x0, y0, x1, y1)| !(x0..x1).contains(&x) || !(y0..y1).contains(&y)) {
+        return false;
+    }
     [(0.0, 0.0), (-RADIUS, 0.0), (RADIUS, 0.0), (0.0, -RADIUS), (0.0, RADIUS)]
         .iter()
         .all(|(dx, dy)| terrain_speed(map, x + dx, y + dy) > 0.0)

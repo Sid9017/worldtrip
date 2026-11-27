@@ -44,7 +44,13 @@ pub struct Map {
     pub overview_w: i32,
     pub overview_h: i32,
     cache: RefCell<(HashMap<i32, Chunk>, VecDeque<i32>)>,
+    /// Tells maps apart, for caches drawn from them.
+    pub id: u32,
+    /// Where the traveller may walk: `(x0, y0, x1, y1)` in cells. None is everywhere.
+    pub bounds: Option<(f32, f32, f32, f32)>,
 }
+
+static NEXT_ID: std::sync::atomic::AtomicU32 = std::sync::atomic::AtomicU32::new(1);
 
 fn u32_at(b: &[u8], at: usize) -> Result<u32, String> {
     b.get(at..at + 4)
@@ -102,6 +108,8 @@ impl Map {
             overview_w: ow as i32,
             overview_h: oh as i32,
             cache: RefCell::new((HashMap::new(), VecDeque::new())),
+            id: NEXT_ID.fetch_add(1, std::sync::atomic::Ordering::Relaxed),
+            bounds: None,
         })
     }
 

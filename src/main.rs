@@ -95,12 +95,25 @@ fn main() {
     app.autopilot = std::env::var("WORLDTRIP_AUTOPILOT").is_ok_and(|v| v == "1");
     let mut frames_left = capture.as_ref().map(|_| setup_capture(&mut app, &controls));
 
+    #[cfg(target_os = "macos")]
+    let mut last_shake = (0.0, 0.0);
     let start = unsafe { ffi::GetTime() };
     while !unsafe { ffi::WindowShouldClose() } {
         let dt = if capture.is_some() { 1.0 / 60.0 } else { unsafe { ffi::GetFrameTime() }.min(0.1) };
         let view = gfx::begin_frame();
         let now = unsafe { ffi::GetTime() } - start;
         controls.poll(dt, now);
+        #[cfg(target_os = "macos")]
+        {
+            controls.map_click = None;
+            if capture.is_none() && unsafe { ffi::IsWindowFocused() && ffi::IsMouseButtonPressed(0) } {
+                let p = unsafe { ffi::GetMousePosition() };
+                // GLFW mouse coordinates are window points, View is in framebuffer pixels.
+                let sx = unsafe { ffi::GetRenderWidth() as f32 / ffi::GetScreenWidth().max(1) as f32 };
+                let sy = unsafe { ffi::GetRenderHeight() as f32 / ffi::GetScreenHeight().max(1) as f32 };
+                controls.map_click = view.canvas_point((p.x * sx, p.y * sy), last_shake);
+            }
+        }
         // Pause the walk while the window is in the background.
         let focused = KMS || capture.is_some() || unsafe { ffi::IsWindowFocused() };
         if !focused && app.screen == Screen::World && app.paused.is_none() {
@@ -110,6 +123,10 @@ fn main() {
             app.update(dt, &controls);
         }
         let shake = app.fx.offset();
+        #[cfg(target_os = "macos")]
+        {
+            last_shake = shake;
+        }
         unsafe {
             ffi::BeginDrawing();
             ffi::ClearBackground(gfx::rgb(0x1E1812));
@@ -167,7 +184,11 @@ fn setup_capture(app: &mut App, c: &input::Controls) -> u32 {
         app.go(Screen::Title);
         return 30;
     }
-    app.new_journey(Some(seed));
+    if matches!(scene.as_str(), "naples" | "aqueduct") {
+        app.open_naples();
+    } else {
+        app.new_journey(Some(seed));
+    }
     let settle = |app: &mut App, secs: f32| {
         if let Some(w) = &mut app.world {
             for _ in 0..(secs * 60.0) as usize {
@@ -187,12 +208,41 @@ fn setup_capture(app: &mut App, c: &input::Controls) -> u32 {
             }
             return frames + 1;
         }
-        "world" => {
-            walk_to(app, "waystone", at.unwrap_or(4.0));
+        "ink-walk" | "ink-ride" => {
+            // Deterministic capture route: walk east, diagonally, stop, then retrace.
+            // Start on dry ink so the leading edge is separate from spawn reveal.
+            settle(app, 3.0);
+            if let Some(w) = &mut app.world {
+                if scene == "ink-ride" {
+                    // Capture in the scratch journey, using the real reward and mount.
+                    if let Some(i) = w.site_index("sunstone") {
+                        w.solve(i);
+                        let _ = w.craft("horse");
+                    }
+                }
+                let diag = std::f32::consts::FRAC_1_SQRT_2;
+                for frame in 0..(at.unwrap_or(3.0).clamp(0.0, 14.0) * 60.0).round() as u32 {
+                    let dir = match frame / 60 {
+                        0..=3 => (1.0, 0.0),
+                        4..=6 => (diag, diag),
+                        7..=9 => (0.0, 0.0),
+                        _ => (-diag, -diag),
+                    };
+                    w.update(1.0 / 60.0, dir);
+                }
+            }
+            app.fx.clear();
+            app.fade = 0.0;
+            return 2; // one warm-up draw for glyphs before reading the framebuffer
+        }
+        "world" | "naples" => {
+            let key = if scene == "naples" { world::naples::AQUEDUCT } else { "waystone" };
+            walk_to(app, key, at.unwrap_or(4.0));
             settle(app, 0.6);
         }
-        "puzzle" => {
-            walk_to(app, "sunstone", 60.0);
+        "puzzle" | "aqueduct" => {
+            let key = if scene == "aqueduct" { world::naples::AQUEDUCT } else { "sunstone" };
+            walk_to(app, key, 60.0);
             settle(app, 1.0);
             app.fx.clear();
             // Use the stone, then turn a few rings toward the solution.

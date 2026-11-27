@@ -38,7 +38,7 @@ pub fn place(map: &Map, spawn: (f32, f32), seed: u64) -> Vec<Site> {
     let mut rng = Rng(seed ^ 0x51735_u64);
     let mut taken = vec![spawn];
     let mut out = Vec::new();
-    for def in &data::get().sites {
+    for def in data::get().sites.iter().filter(|s| s.max > 0) {
         if let Some((x, y)) = travel::site_spot(map, spawn, def.min, def.max, 3.0, &taken, &mut rng) {
             taken.push((x as f32 + 0.5, y as f32 + 0.5));
             out.push(Site { key: def.key, x, y, done: false });

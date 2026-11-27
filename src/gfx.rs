@@ -144,6 +144,15 @@ pub fn begin_frame() -> View {
     view
 }
 
+/// Inverse of the world canvas transform, excluding the letterbox bars.
+#[cfg(any(target_os = "macos", test))]
+impl View {
+    pub fn canvas_point(self, p: (f32, f32), shake: (f32, f32)) -> Option<(f32, f32)> {
+        let (x, y) = ((p.0 - self.ox) / self.zoom, (p.1 - self.oy) / self.zoom);
+        ((0.0..W).contains(&x) && (0.0..H).contains(&y)).then_some((x - shake.0, y - shake.1))
+    }
+}
+
 pub fn camera(view: View, shake: (f32, f32)) -> Camera2D {
     Camera2D {
         offset: v(view.ox + shake.0 * view.zoom, view.oy + shake.1 * view.zoom),
@@ -448,7 +457,15 @@ pub fn tex(
 
 #[cfg(test)]
 mod tests {
-    use super::{runs, Face};
+    use super::{runs, Face, View};
+
+    #[test]
+    fn picking_inverts_the_drawn_view_and_rejects_letterbox() {
+        let v = View { zoom: 2.0, ox: 64.0, oy: 0.0, px: 2.0 };
+        assert_eq!(v.canvas_point((708.0, 480.0), (2.0, -1.0)), Some((320.0, 241.0)));
+        assert_eq!(v.canvas_point((63.0, 480.0), (0.0, 0.0)), None);
+        assert_eq!(v.canvas_point((1344.0, 480.0), (0.0, 0.0)), None);
+    }
 
     #[test]
     fn text_splits_into_face_runs() {

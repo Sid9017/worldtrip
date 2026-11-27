@@ -6,6 +6,7 @@
 //! name, so new columns can be added without breaking old readers.
 
 use crate::text::Text;
+use crate::world::tracks::TrackKind;
 use std::sync::OnceLock;
 
 pub struct Table<'a> {
@@ -82,12 +83,15 @@ pub struct Recipe {
     /// For vehicles: how much faster than walking.
     pub speed: f32,
     pub cost: Vec<(&'static str, u32)>,
+    pub track: TrackKind,
 }
 
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
 pub enum SiteKind {
     Puzzle,
     Teleport,
+    /// A person, an inscription or a place to read: it tells, and may give.
+    Lore,
 }
 
 pub struct SiteDef {
@@ -97,6 +101,8 @@ pub struct SiteDef {
     pub min: u32,
     pub max: u32,
     pub rewards: Vec<(&'static str, u32)>,
+    /// What a lore site says.
+    pub note: Option<Text>,
 }
 
 pub struct Data {
@@ -158,6 +164,7 @@ fn load() -> Result<Data, String> {
     let t = Table::parse(RECIPES).map_err(ctx("recipes.tsv"))?;
     let (keys, kind, zh, en, speed, cost) =
         (t.column("key")?, t.column("kind")?, t.column("zh")?, t.column("en")?, t.column("speed")?, t.column("cost")?);
+    let tracks = t.column("track")?;
     let recipes = (0..t.rows.len())
         .map(|i| {
             Ok(Recipe {
@@ -166,6 +173,13 @@ fn load() -> Result<Data, String> {
                 name: Text::new(zh[i], en[i]),
                 speed: num(speed[i], "speed")?,
                 cost: counts(cost[i])?,
+                track: match tracks[i] {
+                    "foot" => TrackKind::Foot,
+                    "hoof" => TrackKind::Hoof,
+                    "wheels" => TrackKind::Wheels,
+                    "wake" => TrackKind::Wake,
+                    value => return Err(format!("recipes.tsv: unknown track {value:?} for {}", keys[i])),
+                },
             })
         })
         .collect::<Result<Vec<_>, String>>()?;
@@ -180,11 +194,13 @@ fn load() -> Result<Data, String> {
         t.column("max")?,
         t.column("rewards")?,
     );
+    let (note_zh, note_en) = (t.column("note_zh")?, t.column("note_en")?);
     let sites = (0..t.rows.len())
         .map(|i| {
             let kind = match kind[i] {
                 "puzzle" => SiteKind::Puzzle,
                 "teleport" => SiteKind::Teleport,
+                "lore" => SiteKind::Lore,
                 k => return Err(format!("sites.tsv: unknown kind {k}")),
             };
             Ok(SiteDef {
@@ -194,6 +210,7 @@ fn load() -> Result<Data, String> {
                 min: num(min[i], "min")?,
                 max: num(max[i], "max")?,
                 rewards: counts(rewards[i])?,
+                note: (note_zh[i] != "-").then(|| Text::new(note_zh[i], note_en[i])),
             })
         })
         .collect::<Result<Vec<_>, String>>()?;
@@ -222,7 +239,7 @@ mod tests {
         let d = get();
         assert_eq!(d.terrain[0].key, "ocean");
         assert_eq!(d.terrain[0].speed, 0.0);
-        assert!(d.recipe("horse").is_some_and(|r| r.speed == 2.5 && !r.cost.is_empty()));
+        assert!(d.recipe("horse").is_some_and(|r| r.track == TrackKind::Hoof && r.speed == 2.5 && !r.cost.is_empty()));
         assert!(d.site("sunstone").is_some_and(|s| s.kind == SiteKind::Puzzle));
     }
 

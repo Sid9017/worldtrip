@@ -46,9 +46,12 @@ pub struct App {
     pub fade: f32,
     pub fx: Fx,
     pub save: Save,
+    // Holds the free-roam slot while Naples is open.
+    home_save: Option<Save>,
     pub map: Rc<Map>,
     pub world: Option<World>,
     pub paused: Option<usize>,
+    pub click_walk: crate::world::click_walk::ClickWalk,
     pub title_sel: usize,
     pub atlas_zoom: usize,
     /// 0 is the traveller; then lit waystones in site order.
@@ -83,9 +86,11 @@ impl App {
             fade: 1.0,
             fx: Fx::default(),
             save,
+            home_save: None,
             map,
             world: None,
             paused: None,
+            click_walk: Default::default(),
             title_sel: 0,
             atlas_zoom: 0,
             atlas_sel: 0,
@@ -111,6 +116,14 @@ impl App {
     }
 
     pub fn go(&mut self, s: Screen) {
+        self.click_walk.clear();
+        if s == Screen::Title {
+            if let Some(home) = self.home_save.take() {
+                self.persist();
+                self.save = home;
+                self.world = None;
+            }
+        }
         self.screen = s;
         self.screen_t = 0.0;
         self.fade = 1.0;
@@ -122,6 +135,7 @@ impl App {
         if self.save.journey.is_some() || self.world.is_some() {
             v.push(tx::CONTINUE);
         }
+        v.push(crate::world::naples::NAME);
         v.push(tx::NEW_JOURNEY);
         v
     }
@@ -132,6 +146,27 @@ impl App {
             self.seed >> 8
         });
         let w = World::new_journey(self.map.clone(), seed);
+        self.begin(w);
+    }
+
+    pub fn open_naples(&mut self) {
+        let sheet = match crate::world::naples::map() {
+            Ok(m) => m,
+            Err(e) => {
+                eprintln!("worldtrip: {e}");
+                return;
+            }
+        };
+        let region = self.save.naples_slot();
+        self.home_save = Some(std::mem::replace(&mut self.save, region));
+        let w = match &self.save.journey {
+            Some(j) => World::resume(sheet, j, self.save.load_fog()),
+            None => World::bay_of_naples(sheet, self.save.lives as usize),
+        };
+        self.begin(w);
+    }
+
+    fn begin(&mut self, w: World) {
         self.world = Some(w);
         self.fx.clear();
         self.fx.banner(self.tr(tx::ARRIVED), &self.place_name(), pal::INK, 2.6);
@@ -181,6 +216,20 @@ impl App {
         self.screen_t += dt;
         self.fade = (self.fade - dt * 4.0).max(0.0);
         self.fx.update(dt);
+        if let Some(w) = self.world.as_mut().filter(|w| w.trip.is_some() && self.paused.is_none()) {
+            let phase = if self.screen == Screen::Puzzle {
+                1
+            } else if w.site_index(crate::world::naples::AQUEDUCT).is_some_and(|i| w.sites[i].done) {
+                2
+            } else {
+                0
+            };
+            if let Some(log) = &mut w.trip {
+                if !log.returned {
+                    log.seconds[phase] += dt;
+                }
+            }
+        }
         match self.screen {
             Screen::Title => self.update_title(c),
             Screen::World => self.update_world(dt, c),
@@ -197,15 +246,18 @@ impl App {
 
     fn update_title(&mut self, c: &Controls) {
         let n = self.title_items().len();
-        if c.nav(Button::Up) && self.title_sel > 0 {
+        if (c.nav(Button::Up) || c.nav(Button::Left)) && self.title_sel > 0 {
             self.title_sel -= 1;
         }
-        if c.nav(Button::Down) && self.title_sel + 1 < n {
+        if (c.nav(Button::Down) || c.nav(Button::Right)) && self.title_sel + 1 < n {
             self.title_sel += 1;
         }
         self.title_sel = self.title_sel.min(n - 1);
         if c.pressed(Button::A) || (self.autopilot && self.screen_t > 1.5) {
-            if self.title_items()[self.title_sel].en == tx::CONTINUE.en {
+            let selected = self.title_items()[self.title_sel];
+            if selected.en == crate::world::naples::NAME.en {
+                self.open_naples();
+            } else if selected.en == tx::CONTINUE.en {
                 self.continue_journey();
             } else {
                 self.new_journey(None);
@@ -217,6 +269,7 @@ impl App {
 
     fn update_world(&mut self, dt: f32, c: &Controls) {
         if let Some(sel) = &mut self.paused {
+            self.click_walk.clear();
             if c.nav(Button::Up) {
                 *sel = (*sel + PAUSE_ITEMS.len() - 1) % PAUSE_ITEMS.len();
             }
@@ -305,12 +358,42 @@ impl App {
                     (SiteKind::Teleport, true) => {
                         self.fx.float(320.0, 190.0, tx::ALREADY_LIT.get(lang).into(), pal::INK_SOFT, 18.0, 0.0)
                     }
+                    (SiteKind::Lore, _) => {
+                        let def = s.def();
+                        let note = def.note.map_or("", |n| n.get(lang));
+                        self.fx.banner(def.name.get(lang), note, pal::INK, 3.2);
+                        w.solve(i);
+                    }
                 }
             }
         }
-        let dir = auto.map_or_else(|| c.movement(), |a| a.0);
+        let manual = c.movement();
+        let dir = if self.autopilot || manual != (0.0, 0.0) {
+            self.click_walk.clear();
+            auto.map_or(manual, |a| a.0)
+        } else {
+            if let Some((x, y)) = c.map_click {
+                let to = (
+                    map::wrap_x(w.cam.x + (x - crate::gfx::W / 2.0) / CELL_PX),
+                    w.cam.y + (y - crate::gfx::H / 2.0) / CELL_PX,
+                );
+                self.click_walk.select(&w.map, w.pos, to);
+            }
+            if self.click_walk.target().is_some() {
+                let stride = crate::world::travel::WALK
+                    * w.speed_mul()
+                    * crate::world::travel::terrain_speed(&w.map, w.pos.0, w.pos.1)
+                    * dt;
+                self.click_walk.steer(w.pos, stride)
+            } else {
+                (0.0, 0.0)
+            }
+        };
         let before = w.cam;
         w.update(dt, dir);
+        if dir != (0.0, 0.0) && !w.moving && dt > 0.0 {
+            self.click_walk.clear(); // a blocked footprint cannot keep pushing forever
+        }
         self.fx.pan(-map::dx(before.x, w.cam.x) * CELL_PX, -(w.cam.y - before.y) * CELL_PX);
         if w.moving {
             self.step_t += dt * w.speed_mul().sqrt();
@@ -366,6 +449,21 @@ impl App {
                 }
                 Event::Crafted(_) => {
                     crate::assets::play(|s| s.summon);
+                    save = true;
+                }
+                Event::Achieved(k) => {
+                    if self.save.achievements.insert(k.to_string()) {
+                        if let Some(name) = crate::world::naples::achievement(k) {
+                            self.fx.banner(name.get(lang), "", pal::GOLD, 2.4);
+                        }
+                    }
+                    save = true;
+                }
+                Event::Tremor => self.fx.shake(0.6),
+                Event::Erupted => self.fx.shake(1.2),
+                // TODO: epitaph and rebirth. For now the life is marked over.
+                Event::Died => {
+                    self.fx.banner(crate::world::naples::SURGE_DEATH.get(lang), "", pal::INK, 4.0);
                     save = true;
                 }
             }
@@ -440,6 +538,7 @@ impl App {
                 down: c.nav(Button::Down),
                 left: c.nav(Button::Left),
                 right: c.nav(Button::Right),
+                action: c.pressed(Button::A),
             }
         };
         run.puzzle.update(dt, input);
@@ -450,7 +549,7 @@ impl App {
         if run.puzzle.solved() && run.solved_t.is_none() {
             run.solved_t = Some(0.0);
             crate::assets::play(|s| s.unlock);
-            self.fx.banner(tx::UNLOCKED.get(lang), "", pal::GOLD, 1.6);
+            self.fx.banner(run.puzzle.completion().1.get(lang), "", pal::GOLD, 1.6);
         }
         if let Some(t) = &mut run.solved_t {
             let before = *t;

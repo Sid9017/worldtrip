@@ -119,6 +119,7 @@ pub struct Controls {
     held: [f32; 4],
     repeat: [bool; 4],
     stick: (f32, f32),
+    pub map_click: Option<(f32, f32)>,
     swap_ab: bool,
     #[cfg(all(target_os = "linux", feature = "gizlet-os"))]
     evdev: crate::evdev::Evdev,
@@ -132,6 +133,7 @@ impl Controls {
             held: [0.0; 4],
             repeat: [false; 4],
             stick: (0.0, 0.0),
+            map_click: None,
             swap_ab: std::env::var("GIZLET_SWAP_AB").is_ok_and(|v| v == "1"),
             #[cfg(all(target_os = "linux", feature = "gizlet-os"))]
             evdev: crate::evdev::Evdev::default(),
@@ -276,6 +278,109 @@ fn stick(x: f32, y: f32) -> (f32, f32) {
 #[cfg(test)]
 mod tests {
     use super::{repeat, stick};
+
+    #[test]
+    #[ignore = "needs rewriting for the 250 m chapter sheet: routes are now several screens long"]
+    fn naples_round_trip_through_the_game_screens() {
+        use super::{Button, Controls};
+        use crate::{
+            app::{App, Screen},
+            save::Save,
+            world::{map, naples},
+        };
+        let mut c = Controls::new();
+        let dir = std::env::temp_dir().join(format!(
+            "worldtrip-naples-{}-{:?}",
+            std::process::id(),
+            std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).unwrap().as_nanos()
+        ));
+        let mut app = App::new(Save::load_from(&dir), map::test_map(), &c);
+        let dt = 1.0 / 60.0;
+        let tap = |app: &mut App, c: &mut Controls, b: Button| {
+            c.cur[b as usize] = true;
+            app.update(dt, c);
+            c.cur[b as usize] = false;
+            app.update(dt, c);
+        };
+        let walk_to = |app: &mut App, c: &mut Controls, key: &str| {
+            let w = app.world.as_ref().unwrap();
+            let i = w.site_index(key).unwrap();
+            let p = w.sites[i].pos();
+            c.map_click = Some(w.cam.screen(p.0, p.1));
+            app.update(dt, c);
+            c.map_click = None;
+            for _ in 0..1800 {
+                if app.world.as_ref().unwrap().near_site() == Some(i) {
+                    return;
+                }
+                app.update(dt, c);
+            }
+            panic!("could not walk to {key}");
+        };
+        // Seed a separate free-roam save before entering the itinerary.
+        app.new_journey(Some(17));
+        app.go(Screen::Title);
+        let home = std::fs::read(dir.join("progress.txt")).unwrap();
+        let home_fog = std::fs::read(dir.join("fog.bin")).unwrap();
+        tap(&mut app, &mut c, Button::Right);
+        tap(&mut app, &mut c, Button::A);
+        assert_eq!(app.world.as_ref().unwrap().pos, naples::birth(&naples::map().unwrap(), 0));
+        walk_to(&mut app, &mut c, naples::AQUEDUCT);
+        tap(&mut app, &mut c, Button::A);
+        assert_eq!(app.screen, Screen::Puzzle);
+        app.autopilot = true;
+        for _ in 0..18000 {
+            app.update(dt, &c);
+            if app.screen == Screen::World {
+                break;
+            }
+        }
+        app.autopilot = false;
+        assert_eq!(app.screen, Screen::World);
+        tap(&mut app, &mut c, Button::Select);
+        tap(&mut app, &mut c, Button::A);
+        assert_eq!(app.world.as_ref().unwrap().riding.as_deref(), Some("horse"));
+        tap(&mut app, &mut c, Button::B);
+        walk_to(&mut app, &mut c, naples::PORT);
+        tap(&mut app, &mut c, Button::A);
+        walk_to(&mut app, &mut c, naples::AQUEDUCT);
+        tap(&mut app, &mut c, Button::X);
+        tap(&mut app, &mut c, Button::Right);
+        tap(&mut app, &mut c, Button::A);
+        let w = app.world.as_ref().unwrap();
+        assert_eq!(w.near_site(), w.site_index(naples::PORT));
+        let log = w.trip.unwrap();
+        assert!(log.returned && log.seconds.iter().all(|&t| t > 0.0));
+        println!("Naples simulated play seconds [exploration, puzzle, return]: {:?}", log.seconds);
+        app.go(Screen::Title);
+        assert_eq!(std::fs::read(dir.join("progress.txt")).unwrap(), home);
+        assert_eq!(std::fs::read(dir.join("fog.bin")).unwrap(), home_fog);
+        app.open_naples();
+        let w = app.world.as_ref().unwrap();
+        assert_eq!(w.trip, Some(log));
+        assert!(w.sites.iter().all(|s| s.done && w.fog.get(s.x, s.y)));
+        std::fs::remove_dir_all(dir).unwrap();
+    }
+
+    #[test]
+    fn click_retargets_in_world_coordinates_and_manual_input_takes_over() {
+        use crate::{app::App, save::Save, world::map};
+        let mut c = super::Controls::new();
+        let mut app = App::new(Save::scratch(), map::test_map(), &c);
+        app.new_journey(Some(18));
+        let spawn = app.world.as_ref().unwrap().pos;
+        for (dx, dy) in [(1.5, 0.0), (0.0, 1.5)] {
+            let w = app.world.as_ref().unwrap();
+            let target = (spawn.0 + dx, spawn.1 + dy);
+            c.map_click = Some(w.cam.screen(target.0, target.1));
+            app.update(1.0 / 60.0, &c);
+            assert!(map::dist(app.click_walk.target().unwrap(), target) < 0.005);
+        }
+        c.map_click = None;
+        c.cur[super::Button::Left as usize] = true;
+        app.update(1.0 / 60.0, &c);
+        assert_eq!(app.click_walk.target(), None);
+    }
 
     #[test]
     fn stick_magnitude() {

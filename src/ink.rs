@@ -36,6 +36,8 @@ use std::sync::OnceLock;
 pub struct Spread {
     /// Seconds since the ink front reached each cell; negative while on its way.
     cells: HashMap<(i32, i32), f32>,
+    /// Time within one blot cycle; stays precise even on long journeys.
+    phase: f32,
 }
 
 impl Spread {
@@ -44,16 +46,44 @@ impl Spread {
     /// How fast the ink soaks inward past the front, in cells per second.
     const SOAK: f32 = 4.0;
 
-    /// Starts `cells` clearing, the ones nearest `from` first, as ink spreading
-    /// at `speed` cells a second from `start` cells out.
-    pub fn add(&mut self, cells: &[(i32, i32)], from: (f32, f32), speed: f32, start: f32) {
+    const PERIOD: f32 = 1.0;
+    const PITCH: i32 = 4; // cells, not terrain chunks
+    const WICK: f32 = 4.5; // cells per second
+
+    /// A jittered ink source per patch of paper. Each source releases drops at
+    /// its own phase. Cells discovered on different frames before the same
+    /// drop open on *one* expanding circle, not on successive player fronts.
+    /// Use the first drop to arrive from any neighbour: circles flow across
+    /// patch boundaries instead of exposing rectangles or Voronoi edges.
+    fn delay(&self, x: i32, y: i32) -> f32 {
+        let p = Self::PITCH;
+        let (bx, by) = (x.div_euclid(p), y.div_euclid(p));
+        let mut first = f32::INFINITY;
+        // The home source is within 4.25 cells and waits at most one period.
+        // A source beyond this neighbourhood is >=9 cells away: it can't win.
+        for j in by - 2..=by + 2 {
+            for i in bx - 2..=bx + 2 {
+                let k = i.rem_euclid(map::W / p); // wrap identity, not the local distance
+                                                  // Source positions lie in [1, 3] of the four-cell patch;
+                                                  // subtract the sampled cell centre, not its top-left edge.
+                let dx = (i * p - x) as f32 + 0.5 + 2.0 * art::hash(k, j, 91);
+                let dy = (j * p - y) as f32 + 0.5 + 2.0 * art::hash(k, j, 92);
+                let wait = (art::hash(k, j, 93) * Self::PERIOD - self.phase).rem_euclid(Self::PERIOD);
+                first = first.min(wait + dx.hypot(dy) / Self::WICK);
+            }
+        }
+        first
+    }
+
+    pub fn add(&mut self, cells: &[(i32, i32)]) {
         for &(x, y) in cells {
-            let d = map::dist(from, (x as f32 + 0.5, y as f32 + 0.5));
-            self.cells.insert((x.rem_euclid(map::W), y), -((d - start).max(0.0) / speed));
+            let delay = self.delay(x, y);
+            self.cells.insert((x.rem_euclid(map::W), y), -delay);
         }
     }
 
     pub fn update(&mut self, dt: f32) {
+        self.phase = (self.phase + dt).rem_euclid(Self::PERIOD);
         for a in self.cells.values_mut() {
             *a += dt;
         }
@@ -117,7 +147,7 @@ impl Cam {
 /// Distances are searched this many cells out, and capped there.
 const REACH: i32 = 4;
 /// Cells of apron around a chunk's texture, so filtering meets its neighbours.
-const APRON: i32 = 1;
+const APRON: i32 = 2; // cubic sampling reads two texels past the chunk
 const SIDE: i32 = CHUNK + 2 * APRON;
 
 /// Offsets within `r` cells, nearest first.
@@ -147,12 +177,14 @@ pub struct Coast {
 }
 
 struct Cpu {
+    /// The map the cache was made from; another map empties it.
+    map: u32,
     coasts: HashMap<i32, Rc<Coast>>,
     order: VecDeque<i32>,
 }
 
 thread_local! {
-    static CPU: RefCell<Cpu> = RefCell::new(Cpu { coasts: HashMap::new(), order: VecDeque::new() });
+    static CPU: RefCell<Cpu> = RefCell::new(Cpu { map: 0, coasts: HashMap::new(), order: VecDeque::new() });
 }
 
 fn chunk_key(cx: i32, cy: i32) -> i32 {
@@ -162,6 +194,14 @@ fn chunk_key(cx: i32, cy: i32) -> i32 {
 /// The coast distances of a chunk, worked out once and kept a while.
 pub fn coast(map: &Map, cx: i32, cy: i32) -> Rc<Coast> {
     let key = chunk_key(cx, cy);
+    CPU.with(|c| {
+        let mut c = c.borrow_mut();
+        if c.map != map.id {
+            c.map = map.id;
+            c.coasts.clear();
+            c.order.clear();
+        }
+    });
     if let Some(c) = CPU.with(|c| c.borrow().coasts.get(&key).cloned()) {
         return c;
     }
@@ -264,6 +304,33 @@ float fbm(vec2 p) {
     }
     return t / n;
 }
+// A cubic B-spline read of texture0 (four bilinear taps). Distance fields
+// read this way give round coasts instead of the cell lattice's corners.
+vec4 cubicw(float v) {
+    vec4 n = vec4(1.0, 2.0, 3.0, 4.0) - v;
+    vec4 s = n * n * n;
+    float x = s.x;
+    float y = s.y - 4.0 * s.x;
+    float z = s.z - 4.0 * s.y + 6.0 * s.x;
+    return vec4(x, y, z, 6.0 - x - y - z) * (1.0 / 6.0);
+}
+vec4 bicubic(vec2 uv) {
+    vec2 p = uv * size - 0.5;
+    vec2 f = fract(p);
+    p -= f;
+    vec4 xc = cubicw(f.x);
+    vec4 yc = cubicw(f.y);
+    vec4 c = vec4(p.x - 0.5, p.x + 1.5, p.y - 0.5, p.y + 1.5);
+    vec4 s = vec4(xc.x + xc.y, xc.z + xc.w, yc.x + yc.y, yc.z + yc.w);
+    vec4 o = (c + vec4(xc.y, xc.w, yc.y, yc.w) / s) / vec4(size.x, size.x, size.y, size.y);
+    vec4 s0 = TEX(texture0, o.xz);
+    vec4 s1 = TEX(texture0, o.yz);
+    vec4 s2 = TEX(texture0, o.xw);
+    vec4 s3 = TEX(texture0, o.yw);
+    float sx = s.x / (s.x + s.y);
+    float sy = s.z / (s.z + s.w);
+    return mix(mix(s3, s2, sx), mix(s1, s0, sx), sy);
+}
 // Old parchment: stains, a yellowed tint, fibres and grain.
 vec3 parchment(vec2 cell) {
     float blot = fbm(cell * 0.25);
@@ -281,7 +348,7 @@ void main() {
     vec4 t = TEX(texture0, fragTexCoord);
     vec2 cell = origin + fragTexCoord * size;
     // Distance to the coast in cells, land positive, with a hand's wobble.
-    float d = (t.r * 255.0 - 128.0) / 40.0;
+    float d = (bicubic(fragTexCoord).r * 255.0 - 128.0) / 40.0;
     d += (fbm(cell * 0.5 + vec2(3.0, 9.0)) - 0.5) * 0.45 + (vnoise(cell * 4.0) - 0.5) * 0.07;
     vec3 col = parchment(cell);
     col *= mix(vec3(1.0), vec3(1.03, 0.97, 0.86), t.g * 0.6);
@@ -304,7 +371,7 @@ void main() {
 const FOG_FS: &str = r#"
 void main() {
     // How deep inside the explored area, in cells (outside negative).
-    float d = (TEX(texture0, fragTexCoord).r * 255.0 - 128.0) / 40.0;
+    float d = (bicubic(fragTexCoord).r * 255.0 - 128.0) / 40.0;
     vec2 cell = origin + fragTexCoord * size;
     float s = d + (fbm(cell * 0.5 + vec2(11.0, 2.0)) - 0.5) * 1.3 + (vnoise(cell * 3.0) - 0.5) * 0.22;
     float T = vnoise(cell * 4.0 + vec2(5.0, 7.0));
@@ -352,6 +419,7 @@ fn set_view(shader: Shader, origin: (i32, i32), size: (f32, f32)) {
 // ---- GPU state -------------------------------------------------------------
 
 struct Gpu {
+    map: u32,
     chunks: HashMap<i32, (Texture2D, u64)>,
     frame: u64,
     fog: Option<(Texture2D, i32, i32)>,
@@ -359,7 +427,7 @@ struct Gpu {
 }
 
 thread_local! {
-    static GPU: RefCell<Gpu> = RefCell::new(Gpu { chunks: HashMap::new(), frame: 0, fog: None, pixels: Vec::new() });
+    static GPU: RefCell<Gpu> = RefCell::new(Gpu { map: 0, chunks: HashMap::new(), frame: 0, fog: None, pixels: Vec::new() });
 }
 
 /// Chunk textures kept on the GPU; a screen shows at most four.
@@ -370,6 +438,12 @@ const KEEP: usize = 16;
 fn chunk_texture(gpu: &mut Gpu, map: &Map, cx: i32, cy: i32, shaded: bool) -> Option<Texture2D> {
     if !(0..map::H / CHUNK).contains(&cy) {
         return None;
+    }
+    if gpu.map != map.id {
+        gpu.map = map.id;
+        for (_, (t, _)) in gpu.chunks.drain() {
+            unsafe { ffi::UnloadTexture(t) };
+        }
     }
     let key = chunk_key(cx, cy);
     let frame = gpu.frame;
@@ -480,11 +554,41 @@ pub fn hill(x: f32, y: f32, s: f32, seed: i32) {
     }
 }
 
-/// A tree in the mockup's manner: a washed round crown and a trunk.
-pub fn tree(x: f32, y: f32, s: f32) {
-    gfx::circle(x, y - s, s, fade(pal::SEPIA, 0.33));
-    art::circle_line(x, y - s, s, 0.7, pal::SEPIA);
-    gfx::line(x, y, x, y - s * 0.3, 0.8, pal::SEPIA);
+/// A pale-ink copse: a smaller tree behind a larger one, crowns with an
+/// uneven edge, forked trunks drawn over them and a stroke of ground.
+/// `u` scales it (1 is about 20 px wide); `flip` mirrors it.
+pub fn tree(x: f32, y: f32, u: f32, flip: bool) {
+    let f = if flip { -u } else { u };
+    let p = |dx: f32, dy: f32| (x + dx * f, y + dy * u);
+    let crown = |blobs: &[(f32, f32, f32)], c: ffi::Color| {
+        for &(dx, dy, r) in blobs {
+            let (cx, cy) = p(dx, dy);
+            gfx::circle(cx, cy, r * u, c);
+        }
+    };
+    let pen = |a: (f32, f32), b: (f32, f32), w: f32, c: ffi::Color| {
+        let (a, b) = (p(a.0, a.1), p(b.0, b.1));
+        gfx::line(a.0, a.1, b.0, b.1, w * u.max(0.8), c);
+    };
+    let (back, front) = (gfx::rgb(0xBEB997), gfx::rgb(0xA8A98A));
+    let (rim, bark, ground) = (gfx::rgb(0x81785B), gfx::rgb(0x716448), fade(gfx::rgb(0xA8966F), 0.8));
+    // The tree behind.
+    crown(&[(-7.5, -5.0, 2.4), (-6.5, -7.6, 2.8), (-4.0, -8.8, 2.7), (-3.0, -6.0, 2.5)], back);
+    pen((-5.2, 2.0), (-5.0, -6.0), 0.85, mix(bark, back, 0.35));
+    pen((-5.1, -2.8), (-7.0, -5.0), 0.7, mix(bark, back, 0.35));
+    // The tree in front, its upper left edge inked.
+    let blobs = [(-0.2, -8.0, 2.8), (2.2, -11.0, 3.4), (6.0, -11.6, 3.0), (8.4, -7.6, 2.9), (3.4, -6.4, 3.2)];
+    crown(&blobs, front);
+    for &(dx, dy, r) in &blobs[..4] {
+        let (cx, cy) = p(dx, dy);
+        let (a0, a1) = if flip { (220.0, 340.0) } else { (200.0, 320.0) };
+        gfx::ring(cx, cy, (r - 0.55) * u, r * u, a0, a1, rim);
+    }
+    pen((3.4, 1.6), (3.0, -9.0), 1.05, bark);
+    pen((3.2, -4.6), (0.6, -7.6), 0.8, bark);
+    pen((3.1, -6.0), (5.6, -8.8), 0.8, bark);
+    pen((-9.0, 2.2), (-4.0, 2.0), 0.6, ground);
+    pen((1.0, 2.8), (7.0, 2.2), 0.6, ground);
 }
 
 /// Pen marks over the map: hills, trees, dunes, ice, waves and rivers.
@@ -502,22 +606,41 @@ pub fn draw_marks(map: &Map, cam: Cam, t: f32) {
         let (sx, sy) = cam.screen(x as f32 + 0.5, y as f32 + 0.5);
         (sx + (art::hash(x, y, 21) - 0.5) * 7.0, sy + (art::hash(x, y, 22) - 0.5) * 7.0)
     };
+    // Each river cell bends a curve between the midpoints to its neighbours,
+    // so neighbouring cells meet tangentially. A diagonal step that an
+    // orthogonal neighbour already covers is skipped: no stair-step corners.
+    let river = |x: i32, y: i32| at(x, y) == map::RIVER;
     for y in y0..y0 + h {
         for x in x0..x0 + w {
-            if at(x, y) != map::RIVER {
+            if !river(x, y) {
                 continue;
             }
-            let a = centre(x, y);
-            let mut linked = false;
-            for (dx, dy) in [(1, 0), (0, 1), (1, 1), (-1, 1)] {
-                if at(x + dx, y + dy) == map::RIVER {
-                    let b = centre(x + dx, y + dy);
-                    art::stroke(a.0, a.1, b.0, b.1, 1.5, river_ink, (x * 7 + y) as u32);
-                    linked = true;
+            let c = centre(x, y);
+            let mut ends: Vec<(f32, f32)> = Vec::with_capacity(8);
+            for (dx, dy) in [(1, 0), (-1, 0), (0, 1), (0, -1), (1, 1), (1, -1), (-1, 1), (-1, -1)] {
+                if !river(x + dx, y + dy) || (dx != 0 && dy != 0 && (river(x + dx, y) || river(x, y + dy))) {
+                    continue;
+                }
+                let n = centre(x + dx, y + dy);
+                ends.push(((c.0 + n.0) / 2.0, (c.1 + n.1) / 2.0));
+            }
+            match ends.len() {
+                0 => gfx::circle(c.0, c.1, 0.9, river_ink),
+                2 => {
+                    // Pull the bend toward the chord: a staircase reads as one diagonal.
+                    let (m0, m1) = (ends[0], ends[1]);
+                    let k = ((c.0 + (m0.0 + m1.0) / 2.0) / 2.0, (c.1 + (m0.1 + m1.1) / 2.0) / 2.0);
+                    gfx::curve(m0, k, m1, 1.5, river_ink);
+                }
+                _ => {
+                    for m in &ends {
+                        gfx::line(c.0, c.1, m.0, m.1, 1.5, river_ink);
+                    }
+                    gfx::circle(c.0, c.1, 0.75, river_ink);
                 }
             }
-            if !linked {
-                gfx::circle(a.0, a.1, 0.9, river_ink);
+            for m in &ends {
+                gfx::circle(m.0, m.1, 0.75, river_ink);
             }
         }
     }
@@ -535,17 +658,11 @@ pub fn draw_marks(map: &Map, cam: Cam, t: f32) {
             match key {
                 _ if hilly && r < 0.45 => hill(jx, jy + 4.0, 7.0 + art::hash(x, y, 14) * 5.0, x * 31 + y),
                 "forest" => {
-                    // Groves: thick where a slow noise runs high, open elsewhere.
+                    // Copses: several where a slow noise runs high, a few elsewhere,
+                    // with paper left between them for paths and marks.
                     let grove = art::vnoise(x as f32 * 0.28, y as f32 * 0.28, 5);
-                    if r < grove * 0.75 - 0.1 {
-                        tree(jx, jy + 3.0, 2.6 + r * 1.2);
-                        if grove > 0.7 && art::hash(x, y, 18) < 0.4 {
-                            tree(
-                                sx + 3.0 + art::hash(x, y, 15) * 10.0,
-                                sy + 6.0 + art::hash(x, y, 16) * 8.0,
-                                2.4 + art::hash(x, y, 17),
-                            );
-                        }
+                    if r < grove * 0.42 - 0.12 {
+                        tree(jx, jy + 4.0, 0.62 + art::hash(x, y, 17) * 0.3, art::hash(x, y, 19) < 0.5);
                     }
                 }
                 "grass" if r < 0.12 => {
@@ -579,29 +696,6 @@ pub fn draw_marks(map: &Map, cam: Cam, t: f32) {
                 }
                 _ => {}
             }
-        }
-    }
-}
-
-/// The traveller's own route, in red dots.
-pub fn draw_trail(trail: &[(f32, f32)], cam: Cam) {
-    for w in trail.windows(2) {
-        let (a, b) = (cam.screen(w[0].0, w[0].1), cam.screen(w[1].0, w[1].1));
-        if (a.0 < -20.0 && b.0 < -20.0)
-            || (a.0 > 660.0 && b.0 > 660.0)
-            || (a.1 < -20.0 && b.1 < -20.0)
-            || (a.1 > 500.0 && b.1 > 500.0)
-        {
-            continue;
-        }
-        let len = (b.0 - a.0).hypot(b.1 - a.1);
-        if len > 200.0 {
-            continue; // a jump, as by waystone
-        }
-        let n = (len / 6.0).ceil().max(1.0) as i32;
-        for i in 0..n {
-            let t = i as f32 / n as f32;
-            gfx::circle(a.0 + (b.0 - a.0) * t, a.1 + (b.1 - a.1) * t, 0.8, fade(pal::VERMILION, 0.85));
         }
     }
 }
@@ -694,20 +788,41 @@ mod tests {
     use crate::world::map::test_map;
 
     #[test]
-    fn spread_clears_nearest_first() {
+    fn several_local_centres_open_along_a_walking_front() {
         let mut fog = Fog::new();
         let mut s = Spread::default();
-        let new = fog.reveal_disc(10.5, 10.5, 6.0);
-        s.add(&new, (10.5, 10.5), 10.0, 0.0);
-        s.update(0.3);
-        assert!(s.cover(&fog, 10, 10) < s.cover(&fog, 15, 10), "the centre clears before the edge");
-        assert!(s.depth(10, 10, 3.0) > s.depth(15, 10, 3.0), "and the ink is deeper there");
-        assert_eq!(s.cover(&fog, 30, 30), 1.0, "unexplored stays covered");
-        for _ in 0..120 {
+        // A column of new cells, the worst case for the old stripe effect.
+        let column: Vec<_> = (50..65).map(|y| (64, y)).filter(|&(x, y)| fog.set(x, y)).collect();
+        s.add(&column);
+        let mut separate = false;
+        for _ in 0..180 {
             s.update(1.0 / 60.0);
+            let open: Vec<_> = column.iter().map(|&(x, y)| s.depth(x, y, 0.5) > 0.0).collect();
+            let islands = usize::from(open[0]) + open.windows(2).filter(|v| !v[0] && v[1]).count();
+            separate |= islands >= 2;
         }
-        assert!(!s.active());
-        assert_eq!(s.cover(&fog, 15, 10), 0.0);
+        assert!(separate, "ink must open in patches, not as a whole column");
+        assert!(!s.active(), "all triggered drops finish even at rest");
+        let mut restored = Fog::decode(&fog.encode()).unwrap();
+        let mut resumed = Spread::default();
+        resumed.add(&restored.reveal_disc(64.5, 60.5, 0.9));
+        assert!(!resumed.active(), "old ink must not replay on return or load");
+        assert_eq!(s.cover(&fog, 64, 60), 0.0);
+        assert_eq!(s.cover(&fog, 65, 60), 1.0);
+    }
+
+    #[test]
+    fn fronts_cross_chunk_edges_and_the_date_line() {
+        let mut s = Spread::default();
+        s.update(0.37);
+        for x in [63, map::W - 1] {
+            for y in 56..72 {
+                let here = s.delay(x, y);
+                let next = s.delay(x + 1, y + 1);
+                assert_eq!(next, s.delay((x + 1).rem_euclid(map::W), y + 1));
+                assert!((next - here).abs() <= std::f32::consts::SQRT_2 / Spread::WICK + 1e-5);
+            }
+        }
     }
 
     #[test]
