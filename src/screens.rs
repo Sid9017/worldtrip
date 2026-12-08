@@ -42,17 +42,6 @@ fn site_label(latin: &str, zh: &str, x: f32, y: f32) {
 }
 
 fn site_mark(site: &crate::world::sites::Site, x: f32, y: f32, done: bool, t: f32) {
-    if site.key == crate::world::naples::AQUEDUCT {
-        // Surviving arcade at Ponti Rossi, with a blue-grey channel once repaired.
-        for dx in [-7.0, 0.0, 7.0] {
-            gfx::rect(x + dx - 1.0, y - 3.0, 2.0, 8.0, INK);
-        }
-        for dx in [-3.5, 3.5] {
-            gfx::ring(x + dx, y - 2.0, 2.4, 4.3, 180.0, 360.0, INK);
-        }
-        gfx::rect(x - 9.0, y - 8.0, 18.0, 2.5, if done { WATER } else { VERMILION });
-        return;
-    }
     match site.kind() {
         SiteKind::Puzzle => art::sun_stone_mark(x, y, done, t),
         SiteKind::Teleport => art::waystone_mark(x, y, done, t),
@@ -353,15 +342,7 @@ fn title(app: &App) {
     // The menu along the foot.
     let items = app.title_items();
     let [a, ..] = app.labels;
-    let latin = |t: tx::Text| {
-        if t.en == tx::CONTINUE.en {
-            "CONTINUE"
-        } else if t.en == crate::world::naples::NAME.en {
-            "NAPOLI"
-        } else {
-            "BEGIN"
-        }
-    };
+    let latin = |t: tx::Text| if t.en == tx::CONTINUE.en { "CONTINUE" } else { "BEGIN" };
     let widths: Vec<f32> = items
         .iter()
         .map(|t| {
@@ -386,7 +367,7 @@ fn title(app: &App) {
         gfx::text_spaced(latin(*it), x + 28.0 + tw, 442.0, 10.0, 2.5, if on { VERMILION } else { SEPIA }, Align::Left);
         x += widths[i] + gap;
     }
-    gfx::text_spaced("ANNO MMXXVI", 20.0, 460.0, 9.0, 2.7, INK_SOFT, Align::Left);
+    gfx::text_spaced(app.tr(tx::MADE_IN), 20.0, 458.0, 11.0, 2.7, INK_SOFT, Align::Left);
     art::corner_prompts(&[("Select", Glyph::Globe)]);
 }
 
@@ -447,19 +428,6 @@ fn hud(app: &App, w: &World, cam: Cam) {
     ));
     art::compass_metal(612.0, 28.0, 15.0);
 
-    if let Some(note) = crate::world::naples::field_note(w) {
-        let label = if let Some(log) = w.trip.filter(|log| log.returned) {
-            let [walk, puzzle, back] = log.seconds;
-            let times = tx::Text::new("探索 / 解谜 / 返程", "Explore / Puzzle / Return");
-            format!("{} · {}  {:.0}s / {:.0}s / {:.0}s", app.tr(note), app.tr(times), walk, puzzle, back)
-        } else {
-            app.tr(note).to_owned()
-        };
-        let width = gfx::measure(&label, 13.0) + 18.0;
-        gfx::rect(320.0 - width / 2.0, 406.0, width, 20.0, fade(PAPER_LIGHT, 0.9));
-        gfx::text(&label, 320.0, 408.0, 13.0, INK, Align::Center);
-    }
-
     // Transport and inventory are status, not controls. Read them beside the terrain plaque.
     let mut x = 20.0 + pw + 22.;
     let y = 29.;
@@ -510,7 +478,7 @@ fn hud(app: &App, w: &World, cam: Cam) {
 fn pause(app: &App, sel: usize) {
     gfx::rect(0.0, 0.0, gfx::W, gfx::H, fade(INK, 0.4));
     art::sheet(190.0, 86.0, 260.0, 300.0);
-    art::heading("PAUSA", app.tr(tx::PAUSED), 320.0, 104.0, Align::Center);
+    art::heading(app.tr(tx::PAUSED), "", 320.0, 104.0, Align::Center);
     for (i, it) in PAUSE_ITEMS.iter().enumerate() {
         let y = 170.0 + i as f32 * 36.0;
         let on = i == sel;
@@ -541,8 +509,8 @@ fn atlas(app: &App) {
     let target = targets.get(app.atlas_sel).copied().flatten();
     let centre = target.map_or(w.pos, |i| w.sites[i].pos());
     let z = ZOOMS[app.atlas_zoom];
-    let explored = format!("{} · {} {} {}", app.tr(tx::ATLAS), app.tr(tx::EXPLORED), w.fog.count, app.tr(tx::CELLS));
-    art::heading("ATLAS", &explored, 24.0, 14.0, Align::Left);
+    let explored = format!("{} {} {}", app.tr(tx::EXPLORED), w.fog.count, app.tr(tx::CELLS));
+    art::heading(app.tr(tx::ATLAS), &explored, 24.0, 14.0, Align::Left);
     gfx::text_spaced(&app.tr(tx::ZOOM).to_uppercase(), 524.0, 26.0, 11.0, 2.0, SEPIA, Align::Right);
     for k in 0..ZOOMS.len() {
         let x = 538.0 + k as f32 * 18.0;
@@ -611,8 +579,8 @@ fn atlas(app: &App) {
 fn puzzle(app: &App) {
     let Some(run) = &app.puzzle else { return };
     art::paper();
-    let (latin, sub) = run.puzzle.heading();
-    gfx::text_spaced(latin, 320.0, 12.0, 22.0, 6.6, INK, Align::Center);
+    let (title, sub) = run.puzzle.heading();
+    gfx::text_spaced(&title.get(app.lang).to_uppercase(), 320.0, 12.0, 22.0, 6.6, INK, Align::Center);
     gfx::text_spaced(sub.get(app.lang), 320.0, 44.0, 12.0, 4.0, SEPIA, Align::Center);
     run.puzzle.draw(320.0, 234.0, app.lang);
     if let Some(t) = run.solved_t {
@@ -629,7 +597,7 @@ fn puzzle(app: &App) {
             } else {
                 format!("{} · {}", app.tr(completion), got.join(" "))
             };
-            art::stamp(seal, &line, 320.0, 234.0, a);
+            art::stamp(app.tr(seal), &line, 320.0, 234.0, a);
         }
     }
     app.fx.draw_world();
@@ -647,7 +615,7 @@ fn workshop(app: &App) {
     let Some(w) = &app.world else { return };
     let d = data::get();
     art::paper();
-    art::heading("OFFICINA", app.tr(tx::WORKSHOP), 24.0, 14.0, Align::Left);
+    art::heading(app.tr(tx::WORKSHOP), "", 24.0, 14.0, Align::Left);
 
     // What is carried.
     art::sheet(20.0, 82.0, 600.0, 72.0);
@@ -716,8 +684,8 @@ fn codex(app: &App) {
     let Some(w) = &app.world else { return };
     let d = data::get();
     art::paper();
-    let explored = format!("{} · {} {} {}", app.tr(tx::CODEX), app.tr(tx::EXPLORED), w.fog.count, app.tr(tx::CELLS));
-    art::heading("ITINERARIUM", &explored, 24.0, 14.0, Align::Left);
+    let explored = format!("{} {} {}", app.tr(tx::EXPLORED), w.fog.count, app.tr(tx::CELLS));
+    art::heading(app.tr(tx::CODEX), &explored, 24.0, 14.0, Align::Left);
 
     art::sheet(20.0, 82.0, 600.0, 196.0);
     gfx::text_spaced(&app.tr(tx::SITES).to_uppercase(), 38.0, 92.0, 11.0, 2.5, SEPIA, Align::Left);

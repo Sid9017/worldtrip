@@ -654,9 +654,9 @@ pub fn sheet(x: f32, y: f32, w: f32, h: f32) {
     }
 }
 
-/// A heading: letter-spaced capitals, a double rule, then a Chinese line.
-pub fn heading(latin: &str, zh: &str, x: f32, y: f32, align: Align) {
-    let w = gfx::text_spaced(latin, x, y, 20.0, 6.0, INK, align).max(140.0);
+/// A heading: a letter-spaced title, a double rule, then a smaller line (may be empty).
+pub fn heading(title: &str, sub: &str, x: f32, y: f32, align: Align) {
+    let w = gfx::text_spaced(&title.to_uppercase(), x, y, 20.0, 6.0, INK, align).max(140.0);
     let x0 = match align {
         Align::Left => x,
         Align::Center => x - w / 2.0,
@@ -664,7 +664,7 @@ pub fn heading(latin: &str, zh: &str, x: f32, y: f32, align: Align) {
     };
     gfx::rect(x0, y + 27.0, w, 1.3, INK);
     gfx::rect(x0, y + 30.5, w, 0.6, INK);
-    gfx::text_spaced(zh, x, y + 35.0, 13.0, 5.0, INK_SOFT, align);
+    gfx::text_spaced(sub, x, y + 35.0, 13.0, 5.0, INK_SOFT, align);
 }
 
 /// The compass rose of the mockup: eight points, half inked and half paper.
@@ -742,14 +742,14 @@ pub fn compass_metal(x: f32, y: f32, r: f32) {
     gfx::circle(x - r * 0.04, y - r * 0.04, r * 0.05, brass_light);
 }
 
-/// A seal-like stamp: a red double frame round a Latin line and a Chinese line.
-pub fn stamp(latin: &str, zh: &str, x: f32, y: f32, a: f32) {
-    let lw = gfx::measure(latin, 15.0) + latin.chars().count() as f32 * 4.5;
-    let w = (gfx::measure(zh, 14.0) + 56.0).max(lw + 56.0);
+/// A seal-like stamp: a red double frame round a short seal word and a line under it.
+pub fn stamp(seal: &str, line: &str, x: f32, y: f32, a: f32) {
+    let lw = gfx::measure(seal, 15.0) + seal.chars().count() as f32 * 4.5;
+    let w = (gfx::measure(line, 14.0) + 56.0).max(lw + 56.0);
     let (x0, y0, h) = (x - w / 2.0, y - 34.0, 68.0);
     gfx::rect(x0, y0, w, h, fade(PAPER_LIGHT, a));
     rect_line(x0, y0, w, h, 2.0, fade(VERMILION, a));
     rect_line(x0 - 4.0, y0 - 4.0, w + 8.0, h + 8.0, 1.0, fade(VERMILION, a));
-    gfx::text_spaced(latin, x, y0 + 12.0, 15.0, 4.5, fade(VERMILION, a), Align::Center);
-    gfx::text(zh, x, y0 + 38.0, 14.0, fade(INK, a), Align::Center);
+    gfx::text_spaced(&seal.to_uppercase(), x, y0 + 12.0, 15.0, 4.5, fade(VERMILION, a), Align::Center);
+    gfx::text(line, x, y0 + 38.0, 14.0, fade(INK, a), Align::Center);
 }

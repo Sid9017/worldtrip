@@ -184,11 +184,7 @@ fn setup_capture(app: &mut App, c: &input::Controls) -> u32 {
         app.go(Screen::Title);
         return 30;
     }
-    if matches!(scene.as_str(), "naples" | "aqueduct") {
-        app.open_naples();
-    } else {
-        app.new_journey(Some(seed));
-    }
+    app.new_journey(Some(seed));
     let settle = |app: &mut App, secs: f32| {
         if let Some(w) = &mut app.world {
             for _ in 0..(secs * 60.0) as usize {
@@ -235,14 +231,12 @@ fn setup_capture(app: &mut App, c: &input::Controls) -> u32 {
             app.fade = 0.0;
             return 2; // one warm-up draw for glyphs before reading the framebuffer
         }
-        "world" | "naples" => {
-            let key = if scene == "naples" { world::naples::AQUEDUCT } else { "waystone" };
-            walk_to(app, key, at.unwrap_or(4.0));
+        "world" => {
+            walk_to(app, "waystone", at.unwrap_or(4.0));
             settle(app, 0.6);
         }
-        "puzzle" | "aqueduct" => {
-            let key = if scene == "aqueduct" { world::naples::AQUEDUCT } else { "sunstone" };
-            walk_to(app, key, 60.0);
+        "puzzle" => {
+            walk_to(app, "sunstone", 60.0);
             settle(app, 1.0);
             app.fx.clear();
             // Use the stone, then turn a few rings toward the solution.

@@ -14,8 +14,7 @@
 //!
 //! The region's north-west corner lands on cell (X0, Y0) and each cell is
 //! KM kilometres on a side, east-west corrected for the region's middle
-//! latitude. Cells outside the region are sea. `src/world/naples.rs` uses
-//! the same projection.
+//! latitude. Cells outside the region are sea.
 //!
 //! NE_DIR holds `ne_10m_land.geojson`, `ne_10m_lakes.geojson`,
 //! `ne_10m_rivers_lake_centerlines.geojson` and optionally
@@ -184,9 +183,9 @@ fn fill(grid: &mut [u8], rings: &[Vec<(f64, f64)>], paint: impl Fn(u8) -> u8) {
     hits.sort_unstable_by(|a, b| a.0.cmp(&b.0).then(a.1.total_cmp(&b.1)));
     for row in hits.chunk_by(|a, b| a.0 == b.0) {
         let r = row[0].0 as usize;
-        for pair in row.chunks_exact(2) {
-            let c0 = ((pair[0].1 as f64 - 0.5).ceil().max(0.0)) as usize;
-            let c1 = ((pair[1].1 as f64 - 0.5).ceil().max(0.0) as usize).min(W);
+        for [a, b] in row.as_chunks::<2>().0 {
+            let c0 = ((a.1 as f64 - 0.5).ceil().max(0.0)) as usize;
+            let c1 = ((b.1 as f64 - 0.5).ceil().max(0.0) as usize).min(W);
             for c in c0..c1 {
                 let i = r * W + c;
                 grid[i] = paint(grid[i]);

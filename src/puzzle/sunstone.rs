@@ -151,8 +151,8 @@ impl SunStone {
 }
 
 impl Puzzle for SunStone {
-    fn heading(&self) -> (&'static str, Text) {
-        ("PIEDRA DEL SOL", tx::SUNSTONE_SUB)
+    fn heading(&self) -> (Text, Text) {
+        (tx::SUNSTONE, tx::SUNSTONE_SUB)
     }
 
     fn update(&mut self, dt: f32, input: Input) {

@@ -2,7 +2,7 @@
 //! the pad, draws itself in the middle of the canvas and can play itself
 //! (for tests, captures and `WORLDTRIP_AUTOPILOT`).
 
-mod aqueduct;
+mod canal;
 pub mod sunstone;
 
 use crate::text::{self as tx, Lang, Text};
@@ -27,11 +27,11 @@ impl Input {
 }
 
 pub trait Puzzle {
-    /// A Latin title and a line under it, for the head of the sheet.
-    fn heading(&self) -> (&'static str, Text);
-    /// The seal and announcement when the puzzle is solved.
-    fn completion(&self) -> (&'static str, Text) {
-        ("SERA APERTA", tx::UNLOCKED)
+    /// A title and a line under it, for the head of the sheet.
+    fn heading(&self) -> (Text, Text);
+    /// The seal word and announcement when the puzzle is solved.
+    fn completion(&self) -> (Text, Text) {
+        (tx::OPENED, tx::UNLOCKED)
     }
     fn draw_controls(&self, action: &str, leave: &str);
     fn update(&mut self, dt: f32, input: Input);
@@ -47,7 +47,7 @@ pub trait Puzzle {
 /// The puzzle a site holds, from its key and the journey's seed.
 pub fn for_site(key: &str, seed: u64) -> Option<Box<dyn Puzzle>> {
     match key {
-        "aqua_augusta" => Some(Box::new(aqueduct::Aqueduct::generate(seed))),
+        "canal" => Some(Box::new(canal::Canal::generate(seed))),
         "sunstone" => Some(Box::new(sunstone::SunStone::generate(seed))),
         _ => None,
     }

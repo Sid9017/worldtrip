@@ -5,7 +5,6 @@
 pub mod click_walk;
 pub mod fog;
 pub mod map;
-pub mod naples;
 pub mod sites;
 pub mod tracks;
 pub mod travel;
@@ -28,14 +27,6 @@ pub enum Event {
     Lit(usize),
     Teleported,
     Crafted(&'static str),
-    /// An achievement key earned (see `naples::ACHIEVEMENTS`).
-    Achieved(&'static str),
-    /// The ground starts shaking: the eruption is near.
-    Tremor,
-    /// Vesuvius erupts.
-    Erupted,
-    /// This life is over.
-    Died,
 }
 
 #[derive(Debug, PartialEq, Eq)]
@@ -63,7 +54,6 @@ pub struct World {
     pub riding: Option<String>,
     pub events: Vec<Event>,
     pub tracks: tracks::Tracks,
-    pub trip: Option<naples::TripLog>,
 }
 
 impl World {
@@ -74,38 +64,6 @@ impl World {
         Self::start(map, seed, pos, sites)
     }
 
-    /// A life in AD 79 on the Bay of Naples sheet, born at a birthplace.
-    pub fn bay_of_naples(map: Rc<Map>, born: usize) -> World {
-        let (pos, sites) = (naples::birth(&map, born), naples::sites(&map));
-        let mut w = Self::start(map, 79, pos, sites);
-        w.trip = Some(naples::TripLog { born: (born % naples::BIRTHPLACES.len()) as u8, ..Default::default() });
-        w
-    }
-
-    /// Runs this life's clock: the warning, the eruption, the surge.
-    fn live(&mut self, dt: f32) {
-        let pos = self.pos;
-        let Some(log) = &mut self.trip else { return };
-        if log.dead {
-            return;
-        }
-        let (before, now) = (log.clock, log.clock + dt);
-        log.clock = now;
-        let crossed = |t: f32| before < t && now >= t;
-        if crossed(naples::ERUPT_AT - naples::WARNING) {
-            self.events.push(Event::Tremor);
-        }
-        if crossed(naples::ERUPT_AT) {
-            self.events.push(Event::Erupted);
-        }
-        if map::dist(pos, naples::vesuvius()) < naples::surge(now) {
-            log.dead = true;
-            self.events.push(Event::Died);
-        } else if crossed(naples::CALM_AT) {
-            self.events.push(Event::Achieved("escape"));
-        }
-    }
-
     fn start(map: Rc<Map>, seed: u64, pos: (f32, f32), sites: Vec<Site>) -> World {
         let mut w = World {
             map,
@@ -113,7 +71,6 @@ impl World {
             fog: Fog::new(),
             spread: Spread::default(),
             pos,
-            trip: None,
             face: 1.0,
             walk: 0.0,
             moving: false,
@@ -143,7 +100,6 @@ impl World {
             fog,
             spread: Spread::default(),
             pos: j.pos,
-            trip: j.trip,
             face: 1.0,
             walk: 0.0,
             moving: false,
@@ -162,7 +118,6 @@ impl World {
     pub fn journey(&self) -> Journey {
         Journey {
             seed: self.seed,
-            trip: self.trip,
             pos: self.pos,
             materials: self.materials.clone(),
             vehicles: self.vehicles.clone(),
@@ -201,7 +156,6 @@ impl World {
             self.reveal();
         }
         self.spread.update(dt);
-        self.live(dt);
         let k = 1.0 - (-dt * 6.0).exp();
         self.cam.x = map::wrap_x(self.cam.x + map::dx(self.cam.x, self.pos.0) * k);
         self.cam.y += (self.pos.1 - self.cam.y) * k;
@@ -225,9 +179,7 @@ impl World {
             return false;
         }
         s.done = true;
-        let key = s.key;
         self.events.push(Event::Lit(i));
-        self.achieve(key);
         true
     }
 
@@ -247,22 +199,8 @@ impl World {
         self.cam = Cam { x: self.pos.0, y: self.pos.1 };
         self.tracks.clear();
         self.reveal();
-        if self.sites[i].key == naples::PORT && self.vehicles.contains("horse") {
-            if let Some(log) = &mut self.trip {
-                log.returned = true;
-            }
-        }
         self.events.push(Event::Teleported);
         true
-    }
-
-    /// The achievement a chapter site brings, once it is done.
-    fn achieve(&mut self, site: &str) {
-        if self.trip.is_some() {
-            if let Some(a) = naples::site_achievement(site) {
-                self.events.push(Event::Achieved(a));
-            }
-        }
     }
 
     /// Marks a puzzle solved, or a lore site read, and hands over its rewards, once.
@@ -272,9 +210,7 @@ impl World {
             return Vec::new();
         }
         s.done = true;
-        let key = s.key;
         let rewards = s.def().rewards.clone();
-        self.achieve(key);
         for &(k, n) in &rewards {
             *self.materials.entry(k.to_string()).or_default() += n;
         }

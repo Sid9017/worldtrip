@@ -46,8 +46,6 @@ pub struct App {
     pub fade: f32,
     pub fx: Fx,
     pub save: Save,
-    // Holds the free-roam slot while Naples is open.
-    home_save: Option<Save>,
     pub map: Rc<Map>,
     pub world: Option<World>,
     pub paused: Option<usize>,
@@ -86,7 +84,6 @@ impl App {
             fade: 1.0,
             fx: Fx::default(),
             save,
-            home_save: None,
             map,
             world: None,
             paused: None,
@@ -117,13 +114,6 @@ impl App {
 
     pub fn go(&mut self, s: Screen) {
         self.click_walk.clear();
-        if s == Screen::Title {
-            if let Some(home) = self.home_save.take() {
-                self.persist();
-                self.save = home;
-                self.world = None;
-            }
-        }
         self.screen = s;
         self.screen_t = 0.0;
         self.fade = 1.0;
@@ -135,7 +125,6 @@ impl App {
         if self.save.journey.is_some() || self.world.is_some() {
             v.push(tx::CONTINUE);
         }
-        v.push(crate::world::naples::NAME);
         v.push(tx::NEW_JOURNEY);
         v
     }
@@ -146,23 +135,6 @@ impl App {
             self.seed >> 8
         });
         let w = World::new_journey(self.map.clone(), seed);
-        self.begin(w);
-    }
-
-    pub fn open_naples(&mut self) {
-        let sheet = match crate::world::naples::map() {
-            Ok(m) => m,
-            Err(e) => {
-                eprintln!("worldtrip: {e}");
-                return;
-            }
-        };
-        let region = self.save.naples_slot();
-        self.home_save = Some(std::mem::replace(&mut self.save, region));
-        let w = match &self.save.journey {
-            Some(j) => World::resume(sheet, j, self.save.load_fog()),
-            None => World::bay_of_naples(sheet, self.save.lives as usize),
-        };
         self.begin(w);
     }
 
@@ -216,20 +188,6 @@ impl App {
         self.screen_t += dt;
         self.fade = (self.fade - dt * 4.0).max(0.0);
         self.fx.update(dt);
-        if let Some(w) = self.world.as_mut().filter(|w| w.trip.is_some() && self.paused.is_none()) {
-            let phase = if self.screen == Screen::Puzzle {
-                1
-            } else if w.site_index(crate::world::naples::AQUEDUCT).is_some_and(|i| w.sites[i].done) {
-                2
-            } else {
-                0
-            };
-            if let Some(log) = &mut w.trip {
-                if !log.returned {
-                    log.seconds[phase] += dt;
-                }
-            }
-        }
         match self.screen {
             Screen::Title => self.update_title(c),
             Screen::World => self.update_world(dt, c),
@@ -255,9 +213,7 @@ impl App {
         self.title_sel = self.title_sel.min(n - 1);
         if c.pressed(Button::A) || (self.autopilot && self.screen_t > 1.5) {
             let selected = self.title_items()[self.title_sel];
-            if selected.en == crate::world::naples::NAME.en {
-                self.open_naples();
-            } else if selected.en == tx::CONTINUE.en {
+            if selected.en == tx::CONTINUE.en {
                 self.continue_journey();
             } else {
                 self.new_journey(None);
@@ -449,21 +405,6 @@ impl App {
                 }
                 Event::Crafted(_) => {
                     crate::assets::play(|s| s.summon);
-                    save = true;
-                }
-                Event::Achieved(k) => {
-                    if self.save.achievements.insert(k.to_string()) {
-                        if let Some(name) = crate::world::naples::achievement(k) {
-                            self.fx.banner(name.get(lang), "", pal::GOLD, 2.4);
-                        }
-                    }
-                    save = true;
-                }
-                Event::Tremor => self.fx.shake(0.6),
-                Event::Erupted => self.fx.shake(1.2),
-                // TODO: epitaph and rebirth. For now the life is marked over.
-                Event::Died => {
-                    self.fx.banner(crate::world::naples::SURGE_DEATH.get(lang), "", pal::INK, 4.0);
                     save = true;
                 }
             }

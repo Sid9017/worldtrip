@@ -18,7 +18,7 @@ Parchment mockup (`docs/mockups/parchment.html`). The design is in
 cargo run --release
 ```
 
-Choose **Bay of Naples / 那不勒斯湾** on the title screen for the Roman aqueduct itinerary. Walk west from Nola to Ponti Rossi, turn the channel stones to fill the cistern, then summon a horse and ride to Puteoli. Use the Atlas to return to its lit waystone. Selecting Bay of Naples again resumes its own slot under `save/naples/`.
+Choose **New journey / 新的旅程** to start on a random stretch of land. Solve the nearby Sun Stone puzzle for materials, summon a horse in the Workshop, and light a waystone so you can return from the Atlas. **Continue / 继续旅程** returns to your saved journey. Chapter I will open in China and is in development.
 
 | Keys | Pad | What |
 | --- | --- | --- |

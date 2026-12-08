@@ -28,7 +28,6 @@ const FOG: &str = "fog.bin";
 #[derive(Clone, Debug, Default, PartialEq)]
 pub struct Journey {
     pub seed: u64,
-    pub trip: Option<crate::world::naples::TripLog>,
     pub pos: (f32, f32),
     pub materials: BTreeMap<String, u32>,
     pub vehicles: BTreeSet<String>,
@@ -46,19 +45,12 @@ pub struct Save {
     pub journey: Option<Journey>,
     /// The last write failed.
     pub failed: bool,
-    /// Lives lived in this slot, and what they achieved: kept from life to life.
-    pub lives: u32,
-    pub achievements: BTreeSet<String>,
 }
 
 impl Save {
     pub fn load() -> Save {
         let dir = std::env::var_os("GIZLET_SAVE_DIR").map(PathBuf::from).unwrap_or_else(|| PathBuf::from("save"));
         Save::load_from(&dir)
-    }
-
-    pub fn naples_slot(&self) -> Save {
-        self.dir.as_ref().map_or_else(Save::scratch, |dir| Save::load_from(&dir.join("naples")))
     }
 
     pub fn load_from(dir: &Path) -> Save {
@@ -81,10 +73,6 @@ impl Save {
             let f: Vec<&str> = line.split_whitespace().collect();
             match f[..] {
                 ["lang", v] => self.lang = v.to_string(),
-                ["lives", n] => self.lives = n.parse().unwrap_or(0),
-                ["ach", k] => {
-                    self.achievements.insert(k.to_string());
-                }
                 ["seed", v] => {
                     if let Ok(v) = v.parse() {
                         j.seed = v;
@@ -94,21 +82,6 @@ impl Save {
                 ["pos", x, y] => {
                     if let (Ok(x), Ok(y)) = (x.parse(), y.parse()) {
                         j.pos = (x, y);
-                    }
-                }
-                ["naples", walk, puzzle, back, done, ref rest @ ..] => {
-                    let num = |v: &str| v.parse::<f32>().ok().filter(|t| t.is_finite() && *t >= 0.0);
-                    if let (Some(a), Some(b), Some(c)) = (num(walk), num(puzzle), num(back)) {
-                        // Later fields: the life's clock, its birthplace, whether it ended.
-                        let clock = rest.first().and_then(|v| num(v)).unwrap_or(0.0);
-                        let born = rest.get(1).and_then(|v| v.parse().ok()).unwrap_or(0);
-                        j.trip = Some(crate::world::naples::TripLog {
-                            seconds: [a, b, c],
-                            returned: done == "1",
-                            clock,
-                            born,
-                            dead: rest.get(2) == Some(&"1"),
-                        });
                     }
                 }
                 ["mat", k, n] => {
@@ -136,21 +109,8 @@ impl Save {
         if !self.lang.is_empty() {
             out.push_str(&format!("lang {}\n", self.lang));
         }
-        if self.lives > 0 {
-            out.push_str(&format!("lives {}\n", self.lives));
-        }
-        for k in &self.achievements {
-            out.push_str(&format!("ach {k}\n"));
-        }
         if let Some(j) = &self.journey {
             out.push_str(&format!("seed {}\npos {:.3} {:.3}\n", j.seed, j.pos.0, j.pos.1));
-            if let Some(log) = j.trip {
-                let [a, b, c] = log.seconds;
-                out.push_str(&format!(
-                    "naples {a} {b} {c} {} {} {} {}\n",
-                    log.returned as u8, log.clock, log.born, log.dead as u8
-                ));
-            }
             for (k, n) in &j.materials {
                 out.push_str(&format!("mat {k} {n}\n"));
             }
@@ -203,13 +163,6 @@ mod tests {
     fn sample() -> Journey {
         Journey {
             seed: 42,
-            trip: Some(crate::world::naples::TripLog {
-                seconds: [1.5, 2.0, 0.5],
-                returned: false,
-                clock: 123.25,
-                born: 3,
-                dead: true,
-            }),
             pos: (8292.5, 2213.25),
             materials: BTreeMap::from([("jade".into(), 3), ("gold".into(), 1)]),
             vehicles: BTreeSet::from(["horse".into()]),
@@ -220,22 +173,14 @@ mod tests {
 
     #[test]
     fn progress_round_trip() {
-        let s = Save {
-            lang: "en".into(),
-            journey: Some(sample()),
-            lives: 3,
-            achievements: BTreeSet::from(["aqua".into(), "rebirth".into()]),
-            ..Save::default()
-        };
+        let s = Save { lang: "en".into(), journey: Some(sample()), ..Save::default() };
         let mut t = Save::default();
-        t.parse(&(s.render() + "future line 1 2\n"));
+        // Ignore obsolete itinerary metadata without changing the saved free-roam journey.
+        let expected = s.render();
+        t.parse(&(expected.clone() + "lives 2\nach aqua\nnaples 1 2 3 1 400 0 1\nfuture line 1 2\n"));
         assert_eq!(t.lang, "en");
-        assert_eq!((t.lives, &t.achievements), (3, &s.achievements));
-        // A line from before lives had clocks still reads.
-        let mut old = Save::default();
-        old.parse("seed 1\nnaples 1 2 3 1\n");
-        assert_eq!(old.journey.unwrap().trip.map(|l| (l.returned, l.clock)), Some((true, 0.0)));
         assert_eq!(t.journey, Some(sample()));
+        assert_eq!(t.render(), expected);
         let mut empty = Save::default();
         empty.parse("lang zh\n");
         assert!(empty.journey.is_none(), "no seed, no journey");

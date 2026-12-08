@@ -1,6 +1,6 @@
-//! Aqua Augusta at Ponti Rossi. Turn channel stones until the Serino spring
-//! feeds the cistern. The nine stones below guarantee a route, but any
-//! connected route counts; water never crosses a mismatched joint.
+//! A water channel: turn the channel stones until the spring feeds the
+//! cistern. Kept for chapter sites to use. The nine stones below guarantee a
+//! route, but any connected route counts; water never crosses a mismatched joint.
 
 use super::{Input, Puzzle};
 use crate::art::{self, pal::*};
@@ -58,7 +58,7 @@ fn flow(grid: &[u8; CELLS]) -> [bool; CELLS] {
     wet
 }
 
-pub(super) struct Aqueduct {
+pub(super) struct Canal {
     grid: [u8; CELLS],
     wet: [bool; CELLS],
     selected: usize,
@@ -67,7 +67,7 @@ pub(super) struct Aqueduct {
     moves: u32,
 }
 
-impl Aqueduct {
+impl Canal {
     pub(super) fn generate(seed: u64) -> Self {
         // The xorshift from common.js, with the journey seed folded to 32 bits.
         let mut state = ((seed ^ (seed >> 32)) as u32).max(1);
@@ -100,13 +100,16 @@ impl Aqueduct {
     }
 }
 
-impl Puzzle for Aqueduct {
-    fn heading(&self) -> (&'static str, Text) {
-        ("AQUA AUGUSTA", Text::new("奥古斯塔水道 · 那不勒斯红桥", "Ponti Rossi · Naples"))
+impl Puzzle for Canal {
+    fn heading(&self) -> (Text, Text) {
+        (
+            Text::new("水渠", "Water channel"),
+            Text::new("转动渠石，把泉水引进蓄水池", "Turn the stones to bring the spring to the cistern"),
+        )
     }
 
-    fn completion(&self) -> (&'static str, Text) {
-        ("AQUA FLUIT", Text::new("水道贯通", "The cistern fills"))
+    fn completion(&self) -> (Text, Text) {
+        (Text::new("贯通", "Flowing"), Text::new("水渠贯通", "The cistern fills"))
     }
 
     fn draw_controls(&self, action: &str, leave: &str) {
@@ -179,12 +182,9 @@ impl Puzzle for Aqueduct {
         if self.solved() {
             gfx::rect(px + 3.0, py - 5.0, 24.0, 18.0, WATER);
         }
-        for k in 0..3 {
-            arch(px + 3.0 + 8.0 * k as f32, py + 6.0, 4.0, py + 16.0, 0.8);
-        }
         for (label, name, x, y) in [
-            ("FONS SERINI", Text::new("塞里诺泉", "Serino spring"), sx, sy),
-            ("PISCINA", Text::new("蓄水池", "Cistern"), px + 15.0, py),
+            ("SPRING", Text::new("泉源", "Spring"), sx, sy),
+            ("CISTERN", Text::new("蓄水池", "Cistern"), px + 15.0, py),
         ] {
             gfx::text_spaced(label, x, y + 22.0, 10.0, 1.2, INK, Align::Center);
             gfx::text(name.get(lang), x, y + 35.0, 11.0, SEPIA, Align::Center);
@@ -224,25 +224,18 @@ impl Puzzle for Aqueduct {
         let hint =
             Text::new("旋转石槽，让泉水流入蓄水池。", "Turn the channel stones to carry spring water to the cistern.");
         gfx::text(hint.get(lang), cx, y0 + h + 26.0, 14.0, SEPIA, Align::Center);
-        // The long arcade below the board echoes the remains at Ponti Rossi.
-        for y in [376.0, 382.0, 436.0] {
+        // A brick embankment under the puzzle board.
+        for y in [376.0, 382.0, 438.0] {
             gfx::line(0.0, y, gfx::W, y, 0.9, SEPIA);
         }
-        for x in (6..640).step_by(34) {
-            let x = x as f32;
-            arch(x, 402.0, 14.0, 436.0, 1.0);
-            for k in 0..4 {
-                let hx = x + 2.0 + 1.5 * k as f32;
-                gfx::line(hx, 404.0, hx, 436.0, 0.6, fade(SEPIA, 0.55));
+        for row in 0..6 {
+            let y = 390.0 + row as f32 * 8.0;
+            gfx::line(0.0, y, gfx::W, y, 0.75, SEPIA);
+            for x in (4 + row % 2 * 14..640).step_by(28) {
+                gfx::line(x as f32, y, x as f32, y + 8.0, 0.75, SEPIA);
             }
         }
     }
-}
-
-fn arch(x: f32, y: f32, r: f32, foot: f32, pen: f32) {
-    gfx::line(x, foot, x, y, pen, SEPIA);
-    gfx::ring(x + r, y, r - pen / 2.0, r + pen / 2.0, 180.0, 360.0, SEPIA);
-    gfx::line(x + 2.0 * r, y, x + 2.0 * r, foot, pen, SEPIA);
 }
 
 #[cfg(test)]
@@ -251,7 +244,7 @@ mod tests {
 
     #[test]
     fn water_requires_matching_joints_and_a_real_exit() {
-        let mut p = Aqueduct::generate(12);
+        let mut p = Canal::generate(12);
         // An alternate route across the second row, turning down at the end.
         p.grid = [0; CELLS];
         p.grid[INLET..INLET + COLS - 1].fill(W | E);
@@ -273,7 +266,7 @@ mod tests {
 
     #[test]
     fn pad_selects_without_wrapping_and_counts_only_rotations() {
-        let mut p = Aqueduct::generate(42);
+        let mut p = Canal::generate(42);
         for input in [Input::UP, Input::LEFT, Input::UP] {
             p.update(0.1, input);
         }
@@ -294,7 +287,7 @@ mod tests {
     #[test]
     fn autopilot_solves_registered_boards_after_manual_play_and_stops() {
         for seed in 0..128u64 {
-            let mut p = crate::puzzle::for_site("aqua_augusta", seed.wrapping_mul(0x9e37_79b9_7f4a_7c15)).unwrap();
+            let mut p = crate::puzzle::for_site("canal", seed.wrapping_mul(0x9e37_79b9_7f4a_7c15)).unwrap();
             assert!(!p.solved());
             for input in [Input::ACTION, Input::DOWN, Input::RIGHT, Input::ACTION] {
                 p.update(0.1, input);

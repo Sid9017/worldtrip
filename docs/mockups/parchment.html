@@ -67,14 +67,17 @@ function hill(c, x, y, s, seed) {
   c.beginPath(); c.moveTo(x - s, y); c.quadraticCurveTo(x - s * 0.3, y - s * 1.05, x, y - s * 0.95); c.quadraticCurveTo(x + s * 0.4, y - s * 0.9, x + s, y); c.stroke();
   for (let i = 0; i < 5; i++) { const k = 0.25 + i * 0.13 + r() * 0.04; c.beginPath(); c.moveTo(x + s * (k - 0.1), y - s * 0.85 * (1 - (k - 0.25) * 0.9)); c.lineTo(x + s * (k + 0.05), y - s * 0.1); c.stroke(); }
 }
-function volcano(c, x, y, s) {
-  c.strokeStyle = INK; c.lineWidth = 1.2;
-  c.beginPath(); c.moveTo(x - s * 1.5, y); c.lineTo(x - s * 0.35, y - s * 1.1); c.lineTo(x + s * 0.35, y - s * 1.1); c.lineTo(x + s * 1.5, y); c.stroke();
-  c.lineWidth = 0.75; c.strokeStyle = SEPIA;
-  for (let i = -6; i <= 6; i++) { const t = i / 6; c.beginPath(); c.moveTo(x + t * s * 0.32, y - s * 1.05); c.lineTo(x + t * s * 1.35, y - s * 0.05); c.stroke(); }
-  c.fillStyle = INK; c.beginPath(); c.ellipse(x, y - s * 1.1, s * 0.35, s * 0.08, 0, 0, Math.PI * 2); c.fill();
-  c.strokeStyle = '#6b4a2b88'; c.lineWidth = 1;
-  for (let i = 0; i < 3; i++) { c.beginPath(); c.arc(x + 4 + i * 5, y - s * 1.35 - i * 5, 4 + i * 2, Math.PI * 0.9, Math.PI * 2.1); c.stroke(); }
+// Lines along both banks of a river `half` px wide, like shoreLines along a coast.
+function bankLines(ctx, path, half, offsets, color, lw) {
+  const { cv: t, ctx: c } = canvas();
+  let alpha = 1;
+  if (color.length === 9) { alpha = parseInt(color.slice(7), 16) / 255; color = color.slice(0, 7); }
+  c.lineJoin = 'round'; c.lineCap = 'round';
+  for (const o of [...offsets].sort((a, b) => b - a)) {
+    c.globalCompositeOperation = 'source-over'; c.strokeStyle = color; c.lineWidth = 2 * (half + o) + lw; c.stroke(path);
+    c.globalCompositeOperation = 'destination-out'; c.strokeStyle = '#000'; c.lineWidth = 2 * (half + o) - lw; c.stroke(path);
+  }
+  ctx.save(); ctx.globalAlpha *= alpha; ctx.drawImage(t, 0, 0, MW, MH); ctx.restore();
 }
 function tree(c, x, y, s) {
   c.fillStyle = '#6b4a2b55'; c.strokeStyle = SEPIA; c.lineWidth = 0.7;
@@ -96,10 +99,9 @@ function siteMark(c, s) {
   if (s.kind === 'puzzle') {
     c.strokeStyle = RED; c.lineWidth = 1.6; c.beginPath(); c.arc(x, y, 9, 0, Math.PI * 2); c.stroke();
     c.lineWidth = 0.8; c.beginPath(); c.arc(x, y, 12, 0, Math.PI * 2); c.stroke();
-    // An arch: the aqueduct.
-    c.fillStyle = RED; c.fillRect(x - 6, y - 4, 12, 2);
-    for (const dx of [-4, 0, 4]) { c.beginPath(); c.arc(x + dx, y + 3, 1.6, Math.PI, 0); c.lineTo(x + dx + 1.6, y + 5); c.lineTo(x + dx - 1.6, y + 5); c.fill(); }
-    c.fillRect(x - 6, y - 2, 12, 2.5);
+    // A sluice: two posts, a gate board and the water under it.
+    c.fillStyle = RED; c.fillRect(x - 6, y - 6, 2.2, 11); c.fillRect(x + 3.8, y - 6, 2.2, 11); c.fillRect(x - 4, y - 4, 8, 4.5);
+    c.strokeStyle = RED; c.lineWidth = 1; c.beginPath(); c.moveTo(x - 6, y + 3.5); c.quadraticCurveTo(x - 3, y + 1.5, x, y + 3.5); c.quadraticCurveTo(x + 3, y + 5.5, x + 6, y + 3.5); c.stroke();
   } else if (s.kind === 'done') {
     c.strokeStyle = SEPIA; c.lineWidth = 1.2; c.beginPath(); c.arc(x, y, 8, 0, Math.PI * 2); c.stroke();
     c.strokeStyle = RED; c.lineWidth = 2; c.beginPath(); c.moveTo(x - 4, y); c.lineTo(x - 1, y + 3.5); c.lineTo(x + 5, y - 4); c.stroke();
@@ -130,68 +132,74 @@ const STYLE = {
     for (let i = 1; i < 6; i++) { c.beginPath(); c.moveTo(mx, my + mh * i / 6); c.lineTo(mx + mw, my + mh * i / 6); c.stroke(); }
     const W = (lon, lat) => [mx + (lon + 180) / 360 * mw, my + (80 - lat) / 152 * mh];
     const fog = new Fog({ paper: pc, layers: [{ cv: map.cv, th: 0, soft: 3 }], rim: { color: '#3a2412', w: 5, a: .5 }, halo: { color: '#a8854f', w: 9, a: .2 }, noise: { freq: .06, amp: 7, seed: 9 }, radius: 16 });
-    const trips = [[[14, 41], [12.5, 42], [9, 45], [2, 46.5], [-3, 40]], [[14, 41], [23, 38], [29, 41], [35, 32], [31, 25]], [[-9, 38.7], [-16, 28], [-23, 16]], [[103, 31], [112, 34], [120, 31]]];
+    // Past lives: Nanjing to Dunhuang by Chang'an, north to Beijing, south-west to Dali.
+    const trips = [[[118.8, 32.05], [112.4, 34.6], [108.9, 34.3], [103.8, 36.1], [98.5, 39.7], [94.7, 40.1]], [[118.8, 32.05], [117.2, 36.6], [116.4, 39.9]], [[108.9, 34.3], [104.1, 30.7], [100.2, 25.6]]];
     for (const tr of trips) fog.history(tr.map(p => W(...p)), 4);
     fog.blit(pc.ctx); pc.cv.className = 'map'; s.append(pc.cv);
     const over = canvas(); s.append(over.cv); const o = over.ctx;
     o.strokeStyle = RED; o.lineWidth = 1.2; o.setLineDash([3, 3]);
-    o.beginPath(); trips[0].concat(trips[1].slice(1)).forEach((p, i) => { const q = W(...p); i ? o.lineTo(...q) : o.moveTo(...q); }); o.stroke();
-    o.setLineDash([]); const q = W(14, 41);
+    o.beginPath(); trips[0].forEach((p, i) => { const q = W(...p); i ? o.lineTo(...q) : o.moveTo(...q); }); o.stroke();
+    o.setLineDash([]); const q = W(118.8, 32.05);
     o.fillStyle = RED; o.beginPath(); o.arc(q[0], q[1], 3, 0, 7); o.fill();
     o.strokeStyle = INK; o.lineWidth = 1; o.strokeRect(mx - 4, my - 4, mw + 8, mh + 8); o.lineWidth = .5; o.strokeRect(mx - 1.5, my - 1.5, mw + 3, mh + 3);
     el('div', 't-head', `<div class="zh">墨游天下</div><div class="rule"></div><div class="en">WORLDTRIP</div><div class="sub">A SURVEY OF THE KNOWN WORLD</div>`, s);
     el('div', 't-menu', `<span class="on">${btn('A')}启程<small>BEGIN</small></span><span>${btn('X')}图鉴<small>CODEX</small></span>`, s);
-    el('div', 't-foot', 'ANNO MMXXVI', s);
-    el('div', 't-save', '已行 · 3 片大陆 · 41 处遗迹', s);
+    el('div', 't-foot', '丙午年制', s);
+    el('div', 't-save', '已历 · 3 世 · 41 处遗迹', s);
   },
 
   world(s) {
     worldScreen(s, {
-      region: 'naples', amp: 3.5,
+      region: 'jiangnan', amp: 3.5,
       paper: c => paper(c, PAPER),
       layers: [{ th: 0, soft: 3, draw(c, g, P, sites) {
-        c.save(); c.clip(g.sea, 'evenodd'); c.fillStyle = '#b89c6a40'; c.fillRect(0, 0, MW, MH); c.restore();
-        shoreLines(c, g, [3.5], '#3a271699', .9);
-        shoreLines(c, g, [7.5], '#3a271670', .7);
-        shoreLines(c, g, [12.5], '#3a271645', .6);
-        shoreLines(c, g, [19], '#3a271628', .6);
-        // Hills inland, a forest, the volcano.
-        const ok = (x, y) => g.isLand(x, y) && g.isLand(x + 12, y) && g.isLand(x - 12, y) && g.isLand(x, y + 12) && fbm(x * .012, y * .012, 3) > .5;
-        for (const [x, y, r] of scatter(46, 7, ok, 22)) hill(c, x, y, 7 + r * 5, x * 13 + y);
-        for (const [x, y, r] of scatter(40, 8, (x, y) => g.isLand(x, y) && fbm(x * .02, y * .02, 4) < .42, 9)) tree(c, x, y, 2.6 + r);
-        const v = P([14.426, 40.821]); volcano(c, v[0], v[1] + 10, 16);
-        // Via Appia: a cased road in ink (the red dotted line is the player's own route).
-        const road = [[14.6, 40.98], [14.53, 40.93], [14.42, 40.905], [14.31, 40.875], [14.25, 40.85], [14.17, 40.83], [14.08, 40.80]].map(P);
-        const rp = new Path2D(); road.forEach((p, i) => i ? rp.lineTo(...p) : rp.moveTo(...p));
-        c.lineJoin = 'round'; c.strokeStyle = SEPIA; c.lineWidth = 3.4; c.stroke(rp); c.strokeStyle = '#e4d0a4'; c.lineWidth = 1.8; c.stroke(rp);
-        c.save(); c.clip(g.sea, 'evenodd'); c.fillStyle = '#b89c6a30'; c.fillRect(0, 0, MW, MH);
-        // Little wave strokes out at sea.
+        // The Yangtze: a pale wash between inked banks, lines along each bank as on a coast.
+        const HALF = 7.5;
+        const yangtze = pathOf([g.riverR[0]], false), streams = pathOf(g.riverR.slice(1), false);
+        const probe = canvas(1, 1).ctx; probe.setTransform(1, 0, 0, 1, 0, 0); probe.lineCap = 'round';
+        const nearRiver = (x, y, d) => { probe.lineWidth = 2 * (HALF + d); return probe.isPointInStroke(yangtze, x, y); };
+        bankLines(c, yangtze, HALF, [3.5], '#3a271699', .9);
+        bankLines(c, yangtze, HALF, [7.5], '#3a271670', .7);
+        bankLines(c, yangtze, HALF, [12.5], '#3a271645', .6);
+        bankLines(c, yangtze, HALF, [19], '#3a271628', .6);
+        c.lineJoin = 'round'; c.lineCap = 'round';
+        c.strokeStyle = INK; c.lineWidth = 2 * HALF + 2.4; c.stroke(yangtze);
+        c.strokeStyle = '#dcc69a'; c.lineWidth = 2 * HALF; c.stroke(yangtze);
+        c.strokeStyle = INK; c.lineWidth = 1.2; c.stroke(streams);
+        // Little wave strokes along the river.
         c.strokeStyle = '#6b4a2b70'; c.lineWidth = .7;
-        for (const [x, y] of scatter(70, 21, (x, y) => !g.isLand(x, y) && !g.isLand(x, y - 22) && !g.isLand(x, y + 22) && !g.isLand(x - 22, y) && !g.isLand(x + 22, y), 26)) {
-          c.beginPath(); c.moveTo(x - 6, y); c.quadraticCurveTo(x - 3, y - 3, x, y); c.quadraticCurveTo(x + 3, y + 3, x + 6, y); c.stroke();
+        for (const [x, y] of scatter(26, 21, (x, y) => nearRiver(x, y, -HALF + 2), 34)) {
+          c.beginPath(); c.moveTo(x - 5, y); c.quadraticCurveTo(x - 2.5, y - 2.5, x, y); c.quadraticCurveTo(x + 2.5, y + 2.5, x + 5, y); c.stroke();
         }
-        c.restore();
-        c.strokeStyle = INK; c.lineWidth = 1.7; c.lineJoin = 'round'; c.stroke(g.land); c.lineWidth = 1.2; c.stroke(g.lakes);
+        // The Grand Canal from Yangzhou down to the river at Guazhou.
+        const canal = new Path2D();
+        [[119.445, 32.58], [119.435, 32.45], [119.425, 32.38], [119.405, 32.31], [119.39, 32.255]].map(P).forEach((p, i) => i ? canal.lineTo(...p) : canal.moveTo(...p));
+        c.strokeStyle = INK; c.lineWidth = 4.6; c.stroke(canal); c.strokeStyle = '#dcc69a'; c.lineWidth = 2.6; c.stroke(canal);
+        // Hills south of the river (Zijin, Qixia, Baohua), more on the higher ground, and woods.
+        for (const [lon, lat, s] of [[118.85, 32.07, 15], [118.95, 32.155, 11], [119.10, 32.13, 12], [119.0, 32.06, 9]]) { const [x, y] = P([lon, lat]); hill(c, x, y, s, x * 13 + y); }
+        const ok = (x, y) => !nearRiver(x, y, 26) && fbm(x * .012, y * .012, 3) > .55;
+        for (const [x, y, r] of scatter(30, 7, ok, 24)) hill(c, x, y, 7 + r * 4, x * 13 + y);
+        for (const [x, y, r] of scatter(34, 8, (x, y) => !nearRiver(x, y, 16) && fbm(x * .02, y * .02, 4) < .42, 9)) tree(c, x, y, 2.6 + r);
         // Towns.
-        for (const [lon, lat, name, zh, big] of [[14.25, 40.845, 'NEAPOLIS', '那不勒斯', 1], [14.12, 40.825, 'PUTEOLI', '波佐利'], [14.53, 40.93, 'NOLA', '诺拉'], [14.37, 40.63, 'SURRENTUM', '索伦托'], [14.23, 40.55, 'CAPREAE', '卡普里']]) {
+        for (const [lon, lat, name, zh, big] of [[118.78, 32.05, 'NANJING', '南京', 1], [119.43, 32.39, 'YANGZHOU', '扬州', 1], [119.45, 32.19, 'ZHENJIANG', '镇江'], [119.385, 32.27, 'GUAZHOU', '瓜洲']]) {
           const [x, y] = P([lon, lat]);
           c.fillStyle = INK; c.fillRect(x - (big ? 3 : 2), y - (big ? 3 : 2), big ? 6 : 4, big ? 6 : 4);
           if (big) { c.strokeStyle = INK; c.lineWidth = .7; c.strokeRect(x - 5.5, y - 5.5, 11, 11); }
           label(c, name, x, y - 12, { size: big ? 11 : 9, spacing: 2, halo: true });
           label(c, zh, x, y + (big ? 14 : 12), { size: 9, font: '"Noto Serif SC"', weight: 600, halo: true, color: SEPIA });
         }
-        label(c, 'VESUVIUS', v[0] + 2, v[1] + 24, { size: 9, spacing: 2.5, halo: true, color: SEPIA });
-        label(c, 'SINUS CUMANUS', ...P([14.16, 40.70]), { size: 12, spacing: 6, italic: true, color: '#3a2716aa', weight: 400 });
-        label(c, 'MARE TYRRHENUM', ...P([14.05, 40.47]), { size: 12, spacing: 7, italic: true, color: '#3a271690', weight: 400 });
+        label(c, 'YANGTZE', ...P([118.93, 32.235]), { size: 12, spacing: 7, italic: true, color: '#3a2716aa', weight: 400 });
+        label(c, '长　江', ...P([119.22, 32.175]), { size: 12, spacing: 4, font: '"Noto Serif SC"', weight: 600, color: '#3a271690' });
+        label(c, 'GRAND CANAL', ...P([119.50, 32.47]), { size: 8, spacing: 2, italic: true, color: SEPIA, halo: true });
         for (const st of sites) siteMark(c, st);
       } }],
       fog: { rim: { color: '#3a2412', w: 8, a: .55 }, halo: { color: '#9e7b45', w: 16, a: .2 }, noise: { freq: .028, amp: 13, seed: 5 } },
-      history: [[14.30, 40.60], [14.40, 40.64], [14.47, 40.69], [14.50, 40.745], [14.535, 40.80], [14.545, 40.88], [14.50, 40.89], [14.46, 40.88]],
-      walk: [[14.46, 40.88], [14.41, 40.865], [14.37, 40.875], [14.31, 40.86], [14.27, 40.87]],
+      history: [[118.70, 32.40], [118.80, 32.37], [118.90, 32.34], [119.00, 32.32], [119.09, 32.31], [119.17, 32.30]],
+      walk: [[119.17, 32.30], [119.24, 32.305], [119.30, 32.315], [119.35, 32.325], [119.39, 32.33]],
       sites: [
-        { lon: 14.488, lat: 40.75, kind: 'done', label: 'POMPEII' },
-        { lon: 14.36, lat: 40.895, kind: 'puzzle', prompt: true, zh: '奥古斯塔水道', en: 'AQUA AUGUSTA' },
-        { lon: 14.08, lat: 40.80, kind: 'gate', label: 'MISENUM' },
+        { lon: 118.95, lat: 32.155, kind: 'done', label: 'QIXIA' },
+        { lon: 119.41, lat: 32.33, kind: 'puzzle', prompt: true, zh: '运河水闸', en: 'CANAL LOCK' },
+        { lon: 119.18, lat: 32.275, kind: 'gate', label: 'YIZHENG' },
       ],
       trail(c, pts) {
         c.strokeStyle = RED; c.lineWidth = 1.4; c.setLineDash([2, 4]); c.lineCap = 'round';
@@ -208,31 +216,33 @@ const STYLE = {
       },
       prompt: st => `${btn('A')}${st.zh}<small>${st.en}</small>`,
       hud(s, g) {
-        el('div', 'hud plaque', `<div class="zh">坎帕尼亚</div><div class="en">CAMPANIA</div><div class="ll">${dms(g.lat, g.lon)}</div>`, s);
+        el('div', 'hud plaque', `<div class="zh">${g.zh}</div><div class="en">${g.en.toUpperCase()}</div><div class="ll">${dms(g.lat, g.lon)}</div>`, s);
         el('div', 'hud compass', compassSVG(), s);
         el('div', 'hud bar', `<span class="slot veh">${ICON.boot}步行</span>` +
-          [['stone', 3], ['bronze', 1], ['clay', 2], ['olive', 4]].map(([k, n]) => `<span class="slot">${ICON[k]}${n}</span>`).join(''), s);
+          [['stone', 3], ['bronze', 1], ['clay', 2]].map(([k, n]) => `<span class="slot">${ICON[k]}${n}</span>`).join(''), s);
       },
     });
   },
 
   puzzle(s) {
     const pc = canvas(); paper(pc.ctx, Object.assign({}, PAPER, { vignette: .3 })); pc.cv.className = 'map'; s.append(pc.cv);
-    // An arcade along the bottom.
+    // A brick embankment along the bottom.
     const c = pc.ctx; c.strokeStyle = SEPIA; c.lineWidth = .9;
     c.beginPath(); c.moveTo(0, 376); c.lineTo(640, 376); c.moveTo(0, 382); c.lineTo(640, 382); c.stroke();
-    for (let x = 6; x < 640; x += 34) {
-      c.beginPath(); c.moveTo(x, 436); c.lineTo(x, 402); c.arc(x + 14, 402, 14, Math.PI, 0); c.lineTo(x + 28, 436); c.stroke();
-      for (let k = 0; k < 4; k++) { c.beginPath(); c.moveTo(x + 2 + k * 1.5, 436); c.lineTo(x + 2 + k * 1.5, 404); c.stroke(); }
+    for (let row = 0; row < 6; row++) {
+      const y = 390 + row * 8;
+      c.beginPath(); c.moveTo(0, y); c.lineTo(640, y);
+      for (let x = (row % 2) * 14 + 4; x < 640; x += 28) { c.moveTo(x, y); c.lineTo(x, y + 8); }
+      c.stroke();
     }
-    c.beginPath(); c.moveTo(0, 436); c.lineTo(640, 436); c.stroke();
-    el('div', 'p-head', `<div class="en">AQUA AUGUSTA</div><div class="zh">奥古斯塔水道 · 公元前 30 年</div>`, s);
+    c.beginPath(); c.moveTo(0, 438); c.lineTo(640, 438); c.stroke();
+    el('div', 'p-head', `<div class="en">WATER CHANNEL</div><div class="zh">水渠 · 转动渠石，把泉水引进蓄水池</div>`, s);
     el('div', 'p-foot', `${btn('A')}旋转石槽 &nbsp; ✚ 选择 &nbsp; ${btn('B')}离开`, s);
     pipes(s);
   },
 };
 
-// The aqueduct puzzle: rotate channel stones until the spring reaches the cistern.
+// The water-channel puzzle: rotate channel stones until the spring reaches the cistern.
 function pipes(s) {
   const COLS = 6, ROWS = 4, T = 54, X0 = 320 - COLS * T / 2, Y0 = 92;
   const N = 1, E = 2, S = 4, W = 8, dirs = [[N, 0, -1, S], [E, 1, 0, W], [S, 0, 1, N], [W, -1, 0, E]];
@@ -261,12 +271,11 @@ function pipes(s) {
   add('path', { d: `M${X0 - 8} ${sy} H${X0 - 46}`, stroke: WATER, 'stroke-width': 7 });
   add('circle', { cx: X0 - 58, cy: sy, r: 14, fill: '#c6d3cf', stroke: INK, 'stroke-width': 1.5 });
   add('path', { d: `M${X0 - 66} ${sy} q4 -6 8 0 t8 0`, stroke: WATER, fill: 'none', 'stroke-width': 1.5 });
-  add('text', { x: X0 - 58, y: sy + 30, 'text-anchor': 'middle', 'font-family': 'Cinzel', 'font-size': 9, 'font-weight': 700, fill: INK, 'letter-spacing': 2 }).textContent = 'FONS SERINI';
+  add('text', { x: X0 - 58, y: sy + 30, 'text-anchor': 'middle', 'font-family': 'Cinzel', 'font-size': 9, 'font-weight': 700, fill: INK, 'letter-spacing': 2 }).textContent = 'SPRING';
   const outPipe = add('path', { d: `M${X0 + COLS * T + 8} ${dy} H${X0 + COLS * T + 44}`, stroke: '#00000000', 'stroke-width': 7 });
   add('rect', { x: X0 + COLS * T + 44, y: dy - 16, width: 30, height: 32, fill: '#ead8ae', stroke: INK, 'stroke-width': 1.5 });
   const pool = add('rect', { x: X0 + COLS * T + 47, y: dy + 13, width: 24, height: 0, fill: WATER });
-  for (const k of [0, 1, 2]) add('path', { d: `M${X0 + COLS * T + 48 + k * 8} ${dy + 16} v-10 a4 4 0 0 1 8 0 v10`, fill: 'none', stroke: INK, 'stroke-width': .8 });
-  add('text', { x: X0 + COLS * T + 59, y: dy + 32, 'text-anchor': 'middle', 'font-family': 'Cinzel', 'font-size': 9, 'font-weight': 700, fill: INK, 'letter-spacing': 2 }).textContent = 'PISCINA';
+  add('text', { x: X0 + COLS * T + 59, y: dy + 32, 'text-anchor': 'middle', 'font-family': 'Cinzel', 'font-size': 9, 'font-weight': 700, fill: INK, 'letter-spacing': 2 }).textContent = 'CISTERN';
   const cells = [];
   for (let y = 0; y < ROWS; y++) for (let x = 0; x < COLS; x++) {
     const g = add('g', { class: 'tile' });
@@ -285,7 +294,7 @@ function pipes(s) {
   }
   const cursor = add('rect', { width: T, height: T, fill: 'none', stroke: RED, 'stroke-width': 2.5, 'stroke-dasharray': '6 3' });
   let sel = cells[0];
-  const done = el('div', 'solved', `<b>AQUA FLUIT</b><span>水道贯通 · 获得 石料 ×2 · 青铜 ×1</span>`, s);
+  const done = el('div', 'solved', `<b>FLOWING</b><span>水渠贯通 · 获得 石料 ×2 · 青铜 ×1</span>`, s);
   const mask = c => { let m = c.base; for (let i = 0; i < (c.turn & 3); i++) m = rot(m); return m; };
   function draw() {
     for (const c of cells) c.g.style.transform = `translate(${c.cx}px, ${c.cy}px) rotate(${c.turn * 90}deg)`;
@@ -341,7 +350,6 @@ const ICON = {
   stone: `<svg width="18" height="18" viewBox="0 0 18 18"><path d="M2 12l3-6 6-2 5 4-1 6-8 1z" fill="#9b8a70" stroke="${INK}" stroke-width="1.1"/><path d="M5 6l3 4 7-2M8 10l-1 5" stroke="${INK}" stroke-width=".6" fill="none"/></svg>`,
   bronze: `<svg width="18" height="18" viewBox="0 0 18 18"><circle cx="9" cy="9" r="6.5" fill="#b07a3c" stroke="${INK}" stroke-width="1.1"/><rect x="7" y="7" width="4" height="4" fill="#ead8ae" stroke="${INK}" stroke-width=".7"/></svg>`,
   clay: `<svg width="18" height="18" viewBox="0 0 18 18"><path d="M6 2h6l-1 3c3 1 4 4 3 7-1 3-3 4-5 4s-4-1-5-4c-1-3 0-6 3-7z" fill="${RED}" stroke="${INK}" stroke-width="1.1"/></svg>`,
-  olive: `<svg width="18" height="18" viewBox="0 0 18 18"><path d="M3 15C7 11 11 7 15 3" stroke="${INK}" stroke-width="1"/><ellipse cx="8" cy="7" rx="3.4" ry="2" transform="rotate(-40 8 7)" fill="#6f7a3a" stroke="${INK}" stroke-width=".8"/><ellipse cx="12" cy="11" rx="3.4" ry="2" transform="rotate(-40 12 11)" fill="#6f7a3a" stroke="${INK}" stroke-width=".8"/></svg>`,
 };
 page(STYLE);
 </script>

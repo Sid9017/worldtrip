@@ -40,6 +40,8 @@ pub const TITLE: Text = Text::new("墨游天下", "Worldtrip");
 pub const CONTINUE: Text = Text::new("继续旅程", "Continue");
 pub const NEW_JOURNEY: Text = Text::new("新的旅程", "New journey");
 pub const LANGUAGE: Text = Text::new("English", "中文");
+/// The colophon on the title page: made in the bingwu year, 2026.
+pub const MADE_IN: Text = Text::new("丙午年制", "Made 2026");
 
 pub const ATLAS: Text = Text::new("地图", "Atlas");
 pub const ARRIVED: Text = Text::new("踏上旅途", "The journey begins");
@@ -54,6 +56,8 @@ pub const NO_WAYSTONES: Text = Text::new("还没有点亮的驿站石", "No ways
 pub const EXPLORED: Text = Text::new("已探索", "Explored");
 pub const CELLS: Text = Text::new("格", "cells");
 
+pub const SUNSTONE: Text = Text::new("太阳石", "Sun Stone");
+pub const OPENED: Text = Text::new("开启", "Opened");
 pub const SUNSTONE_HINT: Text = Text::new("把每一环的太阳纹转到顶端", "Turn every ring until its sun mark points up");
 pub const SUNSTONE_SUB: Text = Text::new("阿兹特克历法石 · 1479 年", "Aztec calendar stone · 1479");
 pub const LINKED: Text = Text::new("带动", "Also turns");
