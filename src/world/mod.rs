@@ -64,7 +64,7 @@ impl World {
         Self::start(map, seed, pos, sites)
     }
 
-    fn start(map: Rc<Map>, seed: u64, pos: (f32, f32), sites: Vec<Site>) -> World {
+    pub(crate) fn start(map: Rc<Map>, seed: u64, pos: (f32, f32), sites: Vec<Site>) -> World {
         let mut w = World {
             map,
             seed,

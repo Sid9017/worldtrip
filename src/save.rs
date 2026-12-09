@@ -48,6 +48,10 @@ pub struct Save {
 }
 
 impl Save {
+    pub fn chapter_path(&self) -> Option<PathBuf> {
+        self.dir.as_deref().map(crate::china::Chapter::path)
+    }
+
     pub fn load() -> Save {
         let dir = std::env::var_os("GIZLET_SAVE_DIR").map(PathBuf::from).unwrap_or_else(|| PathBuf::from("save"));
         Save::load_from(&dir)

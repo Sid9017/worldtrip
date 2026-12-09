@@ -19,7 +19,7 @@ pub const H: f32 = 480.0;
 
 /// Cinzel SemiBold, Latin and Latin-1 (SIL Open Font License).
 static LATIN: &[u8] = include_bytes!("../assets/fonts/Cinzel-SemiBold.ttf");
-/// Noto Serif SC SemiBold, subset to GB2312 and ASCII (SIL Open Font License).
+/// Noto Serif SC SemiBold, subset to GB2312, chapter glyphs and ASCII (SIL Open Font License).
 static CJK: &[u8] = include_bytes!("../assets/fonts/NotoSerifSC-SemiBold-subset.otf");
 
 #[derive(Clone, Copy, PartialEq, Eq, Hash, Debug)]

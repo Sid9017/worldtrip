@@ -18,7 +18,7 @@ Parchment mockup (`docs/mockups/parchment.html`). The design is in
 cargo run --release
 ```
 
-Choose **New journey / 新的旅程** to start on a random stretch of land. Solve the nearby Sun Stone puzzle for materials, summon a horse in the Workshop, and light a waystone so you can return from the Atlas. **Continue / 继续旅程** returns to your saved journey. Chapter I will open in China and is in development.
+Choose **New journey / 新的旅程** to start on a random stretch of land. Solve the nearby Sun Stone puzzle for materials, summon a horse in the Workshop, and light a waystone so you can return from the Atlas. **Continue / 继续旅程** returns to your saved journey. **Chapter I: China / 第一章：中国** opens a separate, Chinese-language campaign with 109 stories across the Han, Tang, Song–Yuan, Ming and Qing eras. Choose your first era at the title screen. During the campaign, X opens the journal, Y opens the atlas, and Start returns to the title. Rebirth keeps the journal and the routes you have walked.
 
 | Keys | Pad | What |
 | --- | --- | --- |
@@ -34,7 +34,7 @@ Choose **New journey / 新的旅程** to start on a random stretch of land. Solv
 On macOS, left-click a reachable point in the world to walk there. The small ink ring marks the destination. Click again to retarget; using the stick, WASD or arrows takes over immediately. Footsteps or hoofprints briefly mark where you actually travelled, then fade; they are not a permanent route on the Atlas.
 
 Progress goes to `./save` (`GIZLET_SAVE_DIR` on Gizlet OS): `progress.txt`
-and the explored map in `fog.bin`.
+and the explored map in `fog.bin`. Chapter I checkpoints and records are in `china.txt`.
 
 Environment variables: `WORLDTRIP_WINDOW=WxH`, `WORLDTRIP_AUTOPILOT=1` (walks
 to the sites, solves the stone and summons the horse by itself),
@@ -43,7 +43,7 @@ to the sites, solves the stone and summons the horse by itself),
 Screenshots: `WORLDTRIP_CAPTURE=out.png WORLDTRIP_SCENE=world` renders one
 frame and exits. Scenes are `title`, `world`, `reveal`, `atlas`, `puzzle`,
 `workshop`, `codex`, `icon`, and the `ink-walk` / `ink-ride` movement checks; `WORLDTRIP_SEED` picks the journey and
-`WORLDTRIP_AT` the moment.
+`WORLDTRIP_AT` the moment. With `WORLDTRIP_SCENE=china`, `WORLDTRIP_EVENT` selects a story by zero-based catalog index (0–108).
 
 ## Tests
 

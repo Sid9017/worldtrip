@@ -29,11 +29,14 @@ cd "$root"
 cargo build --release --locked --target "$target" --features gizlet-os -p worldtrip
 
 rm -rf "$out"
-mkdir -p "$out/bin" "$out/licenses" "$out/assets/world"
+mkdir -p "$out/bin" "$out/licenses" "$out/assets/world/china"
 cp "target/$target/release/worldtrip" "$out/bin/worldtrip"
 cp gizlet.toml "$out/gizlet.toml"
 cp assets/icon.png "$out/icon.png"
 cp assets/world/terrain.bin "$out/assets/world/"
+for sheet in gz hx cj bj dl; do
+    cp "assets/world/china/$sheet.bin" "$out/assets/world/china/"
+done
 cp LICENSE "$out/licenses/worldtrip-MIT.txt"
 cp assets/fonts/cinzel_ofl.txt "$out/licenses/cinzel-OFL.txt"
 cp assets/fonts/noto_ofl.txt "$out/licenses/noto-serif-sc-OFL.txt"

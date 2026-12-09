@@ -20,6 +20,11 @@ pub fn draw(app: &App) {
     }
     match app.screen {
         Screen::Title => title(app),
+        Screen::China => {
+            if let Some(chapter) = &app.chapter {
+                chapter.draw(app.labels);
+            }
+        }
         Screen::World => world(app),
         Screen::Atlas => atlas(app),
         Screen::Puzzle => puzzle(app),
@@ -342,7 +347,15 @@ fn title(app: &App) {
     // The menu along the foot.
     let items = app.title_items();
     let [a, ..] = app.labels;
-    let latin = |t: tx::Text| if t.en == tx::CONTINUE.en { "CONTINUE" } else { "BEGIN" };
+    let latin = |t: tx::Text| {
+        if t.en == crate::china::TITLE.en || app.lang == tx::Lang::En {
+            ""
+        } else if t.en == tx::CONTINUE.en {
+            "CONTINUE"
+        } else {
+            "BEGIN"
+        }
+    };
     let widths: Vec<f32> = items
         .iter()
         .map(|t| {
@@ -364,7 +377,17 @@ fn title(app: &App) {
             art::circle_line(x + 9.0, 446.0, 8.0, 1.0, INK);
         }
         let tw = gfx::text(it.get(app.lang), x + 22.0, 437.0, 16.0, c, Align::Left);
-        gfx::text_spaced(latin(*it), x + 28.0 + tw, 442.0, 10.0, 2.5, if on { VERMILION } else { SEPIA }, Align::Left);
+        if !latin(*it).is_empty() {
+            gfx::text_spaced(
+                latin(*it),
+                x + 28.0 + tw,
+                442.0,
+                10.0,
+                2.5,
+                if on { VERMILION } else { SEPIA },
+                Align::Left,
+            );
+        }
         x += widths[i] + gap;
     }
     gfx::text_spaced(app.tr(tx::MADE_IN), 20.0, 458.0, 11.0, 2.7, INK_SOFT, Align::Left);

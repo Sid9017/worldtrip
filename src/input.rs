@@ -204,6 +204,15 @@ impl Controls {
         }
     }
 
+    #[cfg(test)]
+    pub(crate) fn test_buttons(&mut self, buttons: &[Button]) {
+        self.prev.fill(false);
+        self.cur.fill(false);
+        for &button in buttons {
+            self.cur[button as usize] = true;
+        }
+    }
+
     pub fn down(&self, b: Button) -> bool {
         self.cur[b as usize]
     }

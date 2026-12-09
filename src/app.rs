@@ -16,6 +16,7 @@ use std::rc::Rc;
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
 pub enum Screen {
     Title,
+    China,
     World,
     Atlas,
     Puzzle,
@@ -40,6 +41,7 @@ pub struct PuzzleRun {
 pub struct App {
     pub lang: Lang,
     pub screen: Screen,
+    pub chapter: Option<crate::china::Chapter>,
     pub t: f32,
     pub screen_t: f32,
     /// 1 right after a screen change, fading to 0.
@@ -79,6 +81,7 @@ impl App {
         App {
             lang,
             screen: Screen::Title,
+            chapter: None,
             t: 0.0,
             screen_t: 0.0,
             fade: 1.0,
@@ -121,7 +124,7 @@ impl App {
 
     /// The title menu: Continue only with a saved journey.
     pub fn title_items(&self) -> Vec<Text> {
-        let mut v = Vec::new();
+        let mut v = vec![crate::china::TITLE];
         if self.save.journey.is_some() || self.world.is_some() {
             v.push(tx::CONTINUE);
         }
@@ -190,6 +193,12 @@ impl App {
         self.fx.update(dt);
         match self.screen {
             Screen::Title => self.update_title(c),
+            Screen::China => {
+                if self.chapter.as_mut().is_some_and(|chapter| chapter.update(dt, c, &self.map)) {
+                    self.chapter = None;
+                    self.go(Screen::Title);
+                }
+            }
             Screen::World => self.update_world(dt, c),
             Screen::Atlas => self.update_atlas(c),
             Screen::Puzzle => self.update_puzzle(dt, c),
@@ -212,8 +221,12 @@ impl App {
         }
         self.title_sel = self.title_sel.min(n - 1);
         if c.pressed(Button::A) || (self.autopilot && self.screen_t > 1.5) {
-            let selected = self.title_items()[self.title_sel];
-            if selected.en == tx::CONTINUE.en {
+            let selected =
+                self.title_items()[if self.autopilot && !c.pressed(Button::A) { n - 1 } else { self.title_sel }];
+            if selected.en == crate::china::TITLE.en {
+                self.chapter = Some(crate::china::Chapter::open(self.save.chapter_path()));
+                self.go(Screen::China);
+            } else if selected.en == tx::CONTINUE.en {
                 self.continue_journey();
             } else {
                 self.new_journey(None);

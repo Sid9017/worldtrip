@@ -18,6 +18,7 @@
 mod app;
 mod art;
 mod assets;
+mod china;
 mod data;
 #[cfg(all(target_os = "linux", feature = "gizlet-os"))]
 mod evdev;
@@ -119,7 +120,7 @@ fn main() {
         if !focused && app.screen == Screen::World && app.paused.is_none() {
             app.paused = Some(0);
         }
-        if capture.is_none() || frames_left.is_some_and(|n| n > 1) {
+        if (capture.is_none() || frames_left.is_some_and(|n| n > 1)) && (focused || app.screen != Screen::China) {
             app.update(dt, &controls);
         }
         let shake = app.fx.offset();
@@ -182,6 +183,12 @@ fn setup_capture(app: &mut App, c: &input::Controls) -> u32 {
     if scene == "title" || scene == "icon" {
         app.icon = scene == "icon";
         app.go(Screen::Title);
+        return 30;
+    }
+    if scene == "china" {
+        let event = env_num("WORLDTRIP_EVENT").unwrap_or(0);
+        app.chapter = Some(china::Chapter::capture(event));
+        app.go(Screen::China);
         return 30;
     }
     app.new_journey(Some(seed));

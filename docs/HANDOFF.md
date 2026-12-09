@@ -65,9 +65,11 @@ WORLDTRIP_SCENE=ink-walk WORLDTRIP_SEED=18 WORLDTRIP_AT=3 WORLDTRIP_CAPTURE=ink-
 
 macOS 世界画面支持左键点选可达地点，再点会改道，键盘或摇杆立即接管。地图册不再保存红色虚线；世界画面的印迹按实际移动距离采样，停下也会渐隐。当前可玩的两种是步行脚印和骏马蹄印；未来车船在 `assets/data/recipes.tsv` 的 `track` 列选择 `wheels` 或 `wake`，不必修改绘制代码。
 
-## 后续内容里程碑
+## 中国篇
 
-第一章从长江下游宋元层开始，先验证死亡、墓志与跨时代投胎。浏览器中的长江下游是美术样稿。游戏内的章节地图还需要用 `tools/worldgen --region` 生成并接入。详见[当前制作设计](../DESIGN.md)和[轮回规则](LIVES.md)。
+标题菜单的「第一章：中国」进入五个时代的 109 件事件。事件的年份、地点与人物身份、剧情与结局分别由 `assets/data/china-events.tsv`、`china-places.tsv` 和 `china-stories.tsv` 按同一事件编号关联。史实在结局和游记中可查。机关、逃生、补给和旅程采用共用玩法，故事卡使用做旧线稿。
+
+五张 `assets/world/china/` 底图使用 Natural Earth 公开数据生成，局部格长 0.5 公里。`src/china/route.rs` 记录生成范围和投影。图册以时代筛选点位，同一区域的地形跨世共用。逃生与送达使用地标附近的短路线。中国篇在每次结局及换场时写入 `china.txt`，退出重进会回到最近的事件检查点。死亡会立即写入结局，下一世保留游记和残图。
 
 ## 本次验证记录
 
